@@ -337,10 +337,17 @@ flowchart TD
     Start[Register Tournament Fighters] --> RegisterBye[Register Bye Fighters if Needed]
     RegisterBye --> Count{Tournament Fighter Count}
     
-    Count -->|Less than 16| CalcByes[Calculate Bye Fights Needed<br/>bye_fights = 16 - count]
-    Count -->|16 or more| Error[Error: Max 32 fighters]
+    Count -->|2-16| CalcByes16[Calculate Bye Fights Needed<br/>bye_fights = 16 - count]
+    Count -->|17-32| CalcByes32[Calculate Bye Fights Needed<br/>bye_fights = 32 - count]
+    Count -->|33-64| CalcByes64[Calculate Bye Fights Needed<br/>bye_fights = 64 - count]
+    Count -->|65-128| CalcByes128[Calculate Bye Fights Needed<br/>bye_fights = 128 - count]
+    Count -->|More than 128| Error[Error: Max 128 fighters]
     
-    CalcByes --> CheckShortage{Enough Bye<br/>Fighters?}
+    CalcByes16 --> CheckShortage{Enough Bye<br/>Fighters?}
+    CalcByes32 --> CheckShortage
+    CalcByes64 --> CheckShortage
+    CalcByes128 --> CheckShortage
+    
     CheckShortage -->|Yes| Shuffle[Shuffle Tournament Fighter List]
     CheckShortage -->|No| CreateByePairing[Create Bye-Pairing Matches<br/>Both Fighters Advance]
     
@@ -355,12 +362,15 @@ flowchart TD
     Validate -->|No| Shuffle
     
     CreateMatches --> Note[Note: Bye fights may span<br/>into second round if needed]
-    Note --> Sweet16[Sweet 16 Bracket Ready]
+    Note --> BracketReady[Bracket Ready<br/>16/32/64/128 Fighter Bracket]
     
-    style CalcByes fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
-    style CreateByePairing fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
-    style PairWithByes fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
-    style Sweet16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style CalcByes16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style CalcByes32 fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
+    style CalcByes64 fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style CalcByes128 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style CreateByePairing fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style PairWithByes fill:#FF6F00,stroke:#E65100,stroke-width:2px,color:#fff
+    style BracketReady fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ### 3.2 Precedence-Based Pairing Flow
@@ -371,10 +381,17 @@ flowchart TD
     RegisterBye --> Sort[Sort by Ranking/Precedence]
     
     Sort --> Count{Tournament Fighter Count}
-    Count -->|Less than 16| CalcByes[Calculate Bye Fights Needed]
-    Count -->|16 or more| Error[Error: Max 32 fighters]
+    Count -->|2-16| CalcByes16[Calculate Bye Fights Needed<br/>bye_fights = 16 - count]
+    Count -->|17-32| CalcByes32[Calculate Bye Fights Needed<br/>bye_fights = 32 - count]
+    Count -->|33-64| CalcByes64[Calculate Bye Fights Needed<br/>bye_fights = 64 - count]
+    Count -->|65-128| CalcByes128[Calculate Bye Fights Needed<br/>bye_fights = 128 - count]
+    Count -->|More than 128| Error[Error: Max 128 fighters]
     
-    CalcByes --> CheckShortage{Enough Bye<br/>Fighters?}
+    CalcByes16 --> CheckShortage{Enough Bye<br/>Fighters?}
+    CalcByes32 --> CheckShortage
+    CalcByes64 --> CheckShortage
+    CalcByes128 --> CheckShortage
+    
     CheckShortage -->|Yes| TopSeeds[Pair Highest Ranked Fighters<br/>with Bye Fighters]
     CheckShortage -->|No| CreateByePairing[Create Bye-Pairing Matches<br/>Highest Seeds Paired<br/>Both Advance]
     
@@ -385,12 +402,16 @@ flowchart TD
     Pair --> CreateMatches[Create Initial Matches<br/>Bye-Pairing + Bye Fights + Regular]
     
     CreateMatches --> Note[Note: Bye fights may span<br/>into second round if needed]
-    Note --> Sweet16[Sweet 16 Bracket Ready]
+    Note --> BracketReady[Bracket Ready<br/>16/32/64/128 Fighter Bracket]
     
-    style CreateByePairing fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
-    style TopSeeds fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
-    style Pair fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
-    style Sweet16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style CalcByes16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style CalcByes32 fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
+    style CalcByes64 fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style CalcByes128 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style CreateByePairing fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style TopSeeds fill:#FF6F00,stroke:#E65100,stroke-width:2px,color:#fff
+    style Pair fill:#FF8F00,stroke:#EF6C00,stroke-width:2px,color:#000
+    style BracketReady fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ### 3.3 Challenge-Based Pairing Flow
@@ -422,12 +443,12 @@ flowchart TD
     CalcByes --> CreateMatches[Create Initial Matches<br/>Bye-Pairing + Bye Fights + Regular]
     
     CreateMatches --> Note[Note: Bye fights may span<br/>into second round if needed]
-    Note --> Sweet16[Sweet 16 Bracket Ready]
+    Note --> BracketReady[Bracket Ready<br/>16/32/64/128 Fighter Bracket]
     
     style Select fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
     style CreateByePairing fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
     style AutoPair fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
-    style Sweet16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style BracketReady fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ### 3.4 Bye-Pairing Flow (Insufficient Bye Fighters)
@@ -436,7 +457,7 @@ flowchart TD
 flowchart TD
     Start[Bracket Generation Started] --> Count[Count Tournament Fighters<br/>and Bye Fighters]
     
-    Count --> CalcNeeded[Calculate Byes Needed:<br/>16 - tournament_fighters]
+    Count --> CalcNeeded[Calculate Byes Needed:<br/>bracket_size - tournament_fighters<br/>bracket_size ∈ {16, 32, 64, 128}]
     
     CalcNeeded --> Compare{Bye Fighters >= Byes Needed?}
     
