@@ -79,7 +79,7 @@ flowchart TD
 ### 2.2 16-Fighter Bracket Structure (Sweet 16)
 
 **Winner's Bracket:** 4 rounds (Sweet 16 → Elite 8 → Semi-Finals → Finals)
-**Loser's Bracket:** 7 rounds (alternating between receiving new losers and advancing existing fighters)
+**Loser's Bracket:** 6 rounds (alternating between receiving new losers and advancing existing fighters)
 
 ```mermaid
 graph TD
@@ -90,17 +90,17 @@ graph TD
         W4 --> GF[Grand Finals]
     end
     
-    subgraph Losers Bracket - 7 Rounds
-        W1 -.Losers.-> L1[Losers R1<br/>8 Matches]
+    subgraph Losers Bracket - 6 Rounds
+        W1 -.Losers.-> L1[Losers R1<br/>4 Matches]
         L1 --> L2[Losers R2<br/>4 Matches]
         W2 -.Losers.-> L2
         L2 --> L3[Losers R3<br/>2 Matches]
         L3 --> L4[Losers R4<br/>2 Matches]
         W3 -.Losers.-> L4
         L4 --> L5[Losers R5<br/>1 Match]
-        L5 --> L6[Losers R6<br/>1 Match]
-        L6 --> L7[Losers Finals<br/>1 Match]
-        L7 --> GF
+        L5 --> L6[Losers Finals<br/>1 Match]
+        W4 -.Losers.-> L6
+        L6 --> GF
     end
     
     GF --> Champion[Tournament<br/>Champion]
@@ -115,7 +115,6 @@ graph TD
     style L4 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style L5 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style L6 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
-    style L7 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
     style Champion fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
@@ -123,7 +122,7 @@ graph TD
 ### 2.3 32-Fighter Bracket Structure
 
 **Winner's Bracket:** 5 rounds (Round of 32 → Sweet 16 → Elite 8 → Semi-Finals → Finals)
-**Loser's Bracket:** 9 rounds (alternating between receiving new losers and advancing existing fighters)
+**Loser's Bracket:** 8 rounds (alternating between receiving new losers and advancing existing fighters)
 
 ```mermaid
 graph TD
@@ -135,8 +134,8 @@ graph TD
         W5 --> GF[Grand Finals]
     end
     
-    subgraph Losers Bracket - 9 Rounds
-        W1 -.Losers.-> L1[Losers R1<br/>16 Matches]
+    subgraph Losers Bracket - 8 Rounds
+        W1 -.Losers.-> L1[Losers R1<br/>8 Matches]
         L1 --> L2[Losers R2<br/>8 Matches]
         W2 -.Losers.-> L2
         L2 --> L3[Losers R3<br/>4 Matches]
@@ -146,9 +145,9 @@ graph TD
         L5 --> L6[Losers R6<br/>2 Matches]
         W4 -.Losers.-> L6
         L6 --> L7[Losers R7<br/>1 Match]
-        L7 --> L8[Losers R8<br/>1 Match]
-        L8 --> L9[Losers Finals<br/>1 Match]
-        L9 --> GF
+        L7 --> L8[Losers Finals<br/>1 Match]
+        W5 -.Losers.-> L8
+        L8 --> GF
     end
     
     GF --> Champion[Tournament<br/>Champion]
@@ -166,7 +165,6 @@ graph TD
     style L6 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style L7 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style L8 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
-    style L9 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
     style Champion fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
@@ -174,7 +172,7 @@ graph TD
 ### 2.4 64-Fighter Bracket Structure
 
 **Winner's Bracket:** 6 rounds (Round of 64 → Round of 32 → Sweet 16 → Elite 8 → Semi-Finals → Finals)
-**Loser's Bracket:** 11 rounds (alternating between receiving new losers and advancing existing fighters)
+**Loser's Bracket:** 10 rounds (alternating between receiving new losers and advancing existing fighters)
 
 ```mermaid
 graph TD
@@ -187,8 +185,8 @@ graph TD
         W6 --> GF[Grand Finals]
     end
     
-    subgraph Losers Bracket - 11 Rounds
-        W1 -.Losers.-> L1[Losers R1<br/>32 Matches]
+    subgraph Losers Bracket - 10 Rounds
+        W1 -.Losers.-> L1[Losers R1<br/>16 Matches]
         L1 --> L2[Losers R2<br/>16 Matches]
         W2 -.Losers.-> L2
         L2 --> L3[Losers R3<br/>8 Matches]
@@ -201,9 +199,9 @@ graph TD
         L7 --> L8[Losers R8<br/>2 Matches]
         W5 -.Losers.-> L8
         L8 --> L9[Losers R9<br/>1 Match]
-        L9 --> L10[Losers R10<br/>1 Match]
-        L10 --> L11[Losers Finals<br/>1 Match]
-        L11 --> GF
+        L9 --> L10[Losers Finals<br/>1 Match]
+        W6 -.Losers.-> L10
+        L10 --> GF
     end
     
     GF --> Champion[Tournament<br/>Champion]
@@ -224,7 +222,6 @@ graph TD
     style L8 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style L9 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style L10 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
-    style L11 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
     style Champion fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
@@ -232,7 +229,7 @@ graph TD
 ### 2.5 128-Fighter Bracket Structure
 
 **Winner's Bracket:** 7 rounds (Round of 128 → Round of 64 → Round of 32 → Sweet 16 → Elite 8 → Semi-Finals → Finals)
-**Loser's Bracket:** 13 rounds (alternating between receiving new losers and advancing existing fighters)
+**Loser's Bracket:** 12 rounds (alternating between receiving new losers and advancing existing fighters)
 
 ```mermaid
 graph TD
@@ -246,8 +243,8 @@ graph TD
         W7 --> GF[Grand Finals]
     end
     
-    subgraph Losers Bracket - 13 Rounds
-        W1 -.Losers.-> L1[Losers R1<br/>64 Matches]
+    subgraph Losers Bracket - 12 Rounds
+        W1 -.Losers.-> L1[Losers R1<br/>32 Matches]
         L1 --> L2[Losers R2<br/>32 Matches]
         W2 -.Losers.-> L2
         L2 --> L3[Losers R3<br/>16 Matches]
@@ -263,9 +260,9 @@ graph TD
         L9 --> L10[Losers R10<br/>2 Matches]
         W6 -.Losers.-> L10
         L10 --> L11[Losers R11<br/>1 Match]
-        L11 --> L12[Losers R12<br/>1 Match]
-        L12 --> L13[Losers Finals<br/>1 Match]
-        L13 --> GF
+        L11 --> L12[Losers Finals<br/>1 Match]
+        W7 -.Losers.-> L12
+        L12 --> GF
     end
     
     GF --> Champion[Tournament<br/>Champion]
@@ -289,7 +286,6 @@ graph TD
     style L10 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style L11 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style L12 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
-    style L13 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
     style Champion fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
