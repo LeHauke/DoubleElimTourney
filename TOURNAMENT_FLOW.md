@@ -457,7 +457,7 @@ flowchart TD
 flowchart TD
     Start[Bracket Generation Started] --> Count[Count Tournament Fighters<br/>and Bye Fighters]
     
-    Count --> CalcNeeded[Calculate Byes Needed:<br/>bracket_size - tournament_fighters<br/>bracket_size ∈ {16, 32, 64, 128}]
+    Count --> CalcNeeded[Calculate Byes Needed:<br/>bracket_size - tournament_fighters<br/>bracket_size in 16, 32, 64, 128]
     
     CalcNeeded --> Compare{Bye Fighters >= Byes Needed?}
     
