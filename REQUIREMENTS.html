@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>REQUIREMENTS.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+body {
+	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+	font-size: var(--vscode-markdown-font-size, 14px);
+	padding: 0 26px;
+	line-height: var(--vscode-markdown-line-height, 22px);
+	word-wrap: break-word;
+}
+
+#code-csp-warning {
+	position: fixed;
+	top: 0;
+	right: 0;
+	color: white;
+	margin: 16px;
+	text-align: center;
+	font-size: 12px;
+	font-family: sans-serif;
+	background-color:#444444;
+	cursor: pointer;
+	padding: 6px;
+	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
+}
+
+#code-csp-warning:hover {
+	text-decoration: none;
+	background-color:#007acc;
+	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
+}
+
+body.scrollBeyondLastLine {
+	margin-bottom: calc(100vh - 22px);
+}
+
+body.showEditorSelection .code-line {
+	position: relative;
+}
+
+body.showEditorSelection .code-active-line:before,
+body.showEditorSelection .code-line:hover:before {
+	content: "";
+	display: block;
+	position: absolute;
+	top: 0;
+	left: -12px;
+	height: 100%;
+}
+
+body.showEditorSelection li.code-active-line:before,
+body.showEditorSelection li.code-line:hover:before {
+	left: -30px;
+}
+
+.vscode-light.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.15);
+}
+
+.vscode-light.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.40);
+}
+
+.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-dark.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.4);
+}
+
+.vscode-dark.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.60);
+}
+
+.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-high-contrast.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 160, 0, 0.7);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 160, 0, 1);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+a {
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+a:focus,
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 1px solid -webkit-focus-ring-color;
+	outline-offset: -1px;
+}
+
+hr {
+	border: 0;
+	height: 2px;
+	border-bottom: 2px solid;
+}
+
+h1 {
+	padding-bottom: 0.3em;
+	line-height: 1.2;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+}
+
+h1, h2, h3 {
+	font-weight: normal;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+table > thead > tr > th {
+	text-align: left;
+	border-bottom: 1px solid;
+}
+
+table > thead > tr > th,
+table > thead > tr > td,
+table > tbody > tr > th,
+table > tbody > tr > td {
+	padding: 5px 10px;
+}
+
+table > tbody > tr + tr > td {
+	border-top: 1px solid;
+}
+
+blockquote {
+	margin: 0 7px 0 5px;
+	padding: 0 16px 0 10px;
+	border-left-width: 5px;
+	border-left-style: solid;
+}
+
+code {
+	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+	font-size: 1em;
+	line-height: 1.357em;
+}
+
+body.wordWrap pre {
+	white-space: pre-wrap;
+}
+
+pre:not(.hljs),
+pre.hljs code > div {
+	padding: 16px;
+	border-radius: 3px;
+	overflow: auto;
+}
+
+pre code {
+	color: var(--vscode-editor-foreground);
+	tab-size: 4;
+}
+
+/** Theming */
+
+.vscode-light pre {
+	background-color: rgba(220, 220, 220, 0.4);
+}
+
+.vscode-dark pre {
+	background-color: rgba(10, 10, 10, 0.4);
+}
+
+.vscode-high-contrast pre {
+	background-color: rgb(0, 0, 0);
+}
+
+.vscode-high-contrast h1 {
+	border-color: rgb(0, 0, 0);
+}
+
+.vscode-light table > thead > tr > th {
+	border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light h1,
+.vscode-light hr,
+.vscode-light table > tbody > tr + tr > td {
+	border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark h1,
+.vscode-dark hr,
+.vscode-dark table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+</style>
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+
+<style>
+/*
+ * Markdown PDF CSS
+ */
+
+ body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+	padding: 0 12px;
+}
+
+pre {
+	background-color: #f8f8f8;
+	border: 1px solid #cccccc;
+	border-radius: 3px;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+pre:not(.hljs) {
+	padding: 23px;
+	line-height: 19px;
+}
+
+blockquote {
+	background: rgba(127, 127, 127, 0.1);
+	border-color: rgba(0, 122, 204, 0.5);
+}
+
+.emoji {
+	height: 1.4em;
+}
+
+code {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+/* for inline code */
+:not(pre):not(.hljs) > code {
+	color: #C9AE75; /* Change the old color so it seems less like an error */
+	font-size: inherit;
+}
+
+/* Page Break : use <div class="page"/> to insert page break
+-------------------------------------------------------- */
+.page {
+	page-break-after: always;
+}
+
+</style>
+
+<style>
+/* Dark Theme Overrides for Black Background Compatibility */
+body {
+	background-color: #000000;
+	color: #e0e0e0;
+}
+
+/* Headings */
+h1, h2, h3, h4, h5, h6 {
+	color: #ffffff;
+}
+
+h1 {
+	border-bottom-color: #404040;
+}
+
+/* Links */
+a {
+	color: #4a9eff;
+}
+
+a:hover {
+	color: #6bb3ff;
+}
+
+/* Horizontal rules */
+hr {
+	border-bottom-color: #404040;
+}
+
+/* Tables */
+table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+	color: #ffffff;
+}
+
+table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Code blocks */
+pre {
+	background-color: #1a1a1a !important;
+	border: 1px solid #404040 !important;
+	color: #e0e0e0;
+}
+
+pre code {
+	color: #e0e0e0;
+}
+
+/* Inline code */
+:not(pre):not(.hljs) > code {
+	background-color: #1a1a1a;
+	color: #d4af37;
+	padding: 2px 4px;
+	border-radius: 3px;
+}
+
+/* Blockquotes */
+blockquote {
+	background: rgba(255, 255, 255, 0.05) !important;
+	border-left-color: #4a9eff !important;
+	color: #c0c0c0;
+}
+
+/* Syntax Highlighting - Dark Theme (Tomorrow Night) */
+.hljs {
+	background: #1a1a1a;
+	color: #c5c8c6;
+}
+
+.hljs-comment,
+.hljs-quote {
+	color: #969896;
+}
+
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #cc6666;
+}
+
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #de935f;
+}
+
+.hljs-attribute {
+	color: #f0c674;
+}
+
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #b5bd68;
+}
+
+.hljs-title,
+.hljs-section {
+	color: #81a2be;
+}
+
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #b294bb;
+}
+
+/* List items */
+ul, ol {
+	color: #e0e0e0;
+}
+
+li {
+	color: #e0e0e0;
+}
+
+/* Strong and emphasis */
+strong {
+	color: #ffffff;
+}
+
+em {
+	color: #d0d0d0;
+}
+
+/* Paragraphs */
+p {
+	color: #e0e0e0;
+}
+</style>
+
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="sca-heavy-combat-double-elimination-tournament-system">SCA Heavy Combat Double Elimination Tournament System</h1>
+<h2 id="requirements-document">Requirements Document</h2>
+<p><strong>Version:</strong> 2.0
+<strong>Date:</strong> 2026-02-23
+<strong>Project Type:</strong> Web Application with Real-time Updates
+<strong>Enhancement:</strong> 128 Fighter Support with Dynamic Bracket Sizing</p>
+<hr>
+<h2 id="1-executive-summary">1. Executive Summary</h2>
+<p>This document outlines the requirements for a web-based double elimination tournament management system designed specifically for SCA (Society for Creative Anachronism) heavy combat tournaments. The system will manage fighter registration, bracket generation with multiple pairing strategies, real-time match scoring, and complete double elimination bracket progression.</p>
+<p><strong>Enhanced Capability:</strong> The system supports tournaments from 2 to 128 fighters with automatic bracket sizing (16, 32, 64, or 128 fighter brackets), providing flexibility for events of all sizes from local competitions to major championships.</p>
+<hr>
+<h2 id="2-functional-requirements">2. Functional Requirements</h2>
+<h3 id="21-fighter-registration">2.1 Fighter Registration</h3>
+<p><strong>FR-1.1:</strong> The system shall allow administrators to register fighters for a tournament.</p>
+<p><strong>FR-1.2:</strong> Each fighter registration shall capture:</p>
+<ul>
+<li>Fighter name (required)</li>
+<li>Fighter ID (auto-generated, unique identifier)</li>
+<li>Fighter type (required, either &quot;tournament&quot; or &quot;bye&quot;)</li>
+<li>Ranking/Precedence (optional, numeric value for precedence-based pairing)</li>
+<li>Chivalry status (required, boolean indicating if fighter is Chivalry)</li>
+<li>Notes (optional, free-text field for special considerations)</li>
+</ul>
+<p><strong>FR-1.3:</strong> The system shall distinguish between two types of fighters:</p>
+<ul>
+<li>Tournament fighters: Compete to progress through the bracket and win the tournament</li>
+<li>Bye fighters: Designated opponents who provide combat experience but do not advance</li>
+</ul>
+<p><strong>FR-1.4:</strong> Bye fighters shall have the following characteristics:</p>
+<ul>
+<li>Can be registered like regular fighters</li>
+<li>Participate in actual matches</li>
+<li>Do not advance regardless of match outcome</li>
+<li>Provide combat experience for tournament fighters</li>
+<li>Are not counted toward the Sweet 16 progression</li>
+</ul>
+<p><strong>FR-1.5:</strong> The system shall support registration of 2 to 128 tournament fighters.</p>
+<p><strong>FR-1.5.1:</strong> The system shall automatically determine the optimal bracket size based on fighter count:</p>
+<ul>
+<li>2-16 fighters → 16-fighter bracket</li>
+<li>17-32 fighters → 32-fighter bracket</li>
+<li>33-64 fighters → 64-fighter bracket</li>
+<li>65-128 fighters → 128-fighter bracket</li>
+</ul>
+<p><strong>FR-1.6:</strong> The system shall support registration of bye fighters as needed for bracket balancing.</p>
+<p><strong>FR-1.7:</strong> The system shall display a list of all registered fighters with their details, clearly indicating fighter type.</p>
+<p><strong>FR-1.8:</strong> The system shall allow editing and removal of fighter registrations before tournament start.</p>
+<h3 id="22-initial-round-pairing-strategies">2.2 Initial Round Pairing Strategies</h3>
+<p><strong>FR-2.1:</strong> The system shall support three distinct pairing methods for the initial round:</p>
+<h4 id="221-random-pairing">2.2.1 Random Pairing</h4>
+<ul>
+<li><strong>FR-2.1.1:</strong> Fighters shall be randomly paired for the first round</li>
+<li><strong>FR-2.1.2:</strong> The random pairing algorithm shall ensure no fighter is paired with themselves</li>
+<li><strong>FR-2.1.3:</strong> The system shall provide a &quot;re-randomize&quot; option before tournament start</li>
+</ul>
+<h4 id="222-precedence-based-pairing">2.2.2 Precedence-Based Pairing</h4>
+<ul>
+<li><strong>FR-2.2.1:</strong> Fighters shall be paired based on manual seeding/ranking</li>
+<li><strong>FR-2.2.2:</strong> Higher-seeded fighters shall be paired with lower-seeded fighters (e.g., seed 1 vs seed N, seed 2 vs seed N-1)</li>
+<li><strong>FR-2.2.3:</strong> The system shall allow administrators to manually adjust seeding order</li>
+<li><strong>FR-2.2.4:</strong> Unseeded fighters shall be treated as lowest precedence</li>
+</ul>
+<h4 id="223-challenge-based-pairing">2.2.3 Challenge-Based Pairing</h4>
+<ul>
+<li><strong>FR-2.3.1:</strong> Fighters shall be able to select their opponents for the first round</li>
+<li><strong>FR-2.3.2:</strong> The system shall track which fighters have been challenged</li>
+<li><strong>FR-2.3.3:</strong> The system shall prevent duplicate challenges (one fighter challenging multiple opponents)</li>
+<li><strong>FR-2.3.4:</strong> Unchallenged fighters shall be paired randomly or by precedence</li>
+<li><strong>FR-2.3.5:</strong> The system shall provide a challenge selection interface for fighters or administrators</li>
+</ul>
+<p><strong>FR-2.4:</strong> The administrator shall select one pairing method before generating the initial bracket.</p>
+<h3 id="23-bye-system-and-bracket-balancing">2.3 Bye System and Bracket Balancing</h3>
+<p><strong>FR-3.1:</strong> The system shall automatically calculate the number of bye fights needed to reach the target bracket size (16, 32, 64, or 128 fighters).</p>
+<p><strong>FR-3.1.1:</strong> Bracket size determination:</p>
+<ul>
+<li>For 2-16 fighters: Target = 16 (requires 0-14 byes)</li>
+<li>For 17-32 fighters: Target = 32 (requires 0-15 byes)</li>
+<li>For 33-64 fighters: Target = 64 (requires 0-31 byes)</li>
+<li>For 65-128 fighters: Target = 128 (requires 0-63 byes)</li>
+</ul>
+<p><strong>FR-3.2:</strong> Bye fights are actual matches against designated bye fighters who do not progress through the tournament.</p>
+<p><strong>FR-3.3:</strong> The bye fighter system shall work as follows:</p>
+<ul>
+<li>Bye fighters are designated opponents who participate in matches but do not advance</li>
+<li>Tournament fighters paired with bye fighters automatically win, regardless of actual fight outcome</li>
+<li>Bye fighters provide combat experience but do not affect bracket progression</li>
+<li>The system shall track which fighters are designated as &quot;bye fighters&quot;</li>
+</ul>
+<p><strong>FR-3.4:</strong> The bye distribution algorithm shall:</p>
+<ul>
+<li>Calculate bye fights needed: target_size - (number of tournament fighters)</li>
+<li>Distribute bye fights across multiple rounds as needed for large tournaments</li>
+<li>For precedence-based pairing, assign bye fights to highest-seeded tournament fighters</li>
+<li>For random/challenge pairing, distribute bye fights randomly or to specific tournament fighters</li>
+<li>Support up to 128 starting fighters (requiring 0-63 bye fights for 128 bracket)</li>
+<li>Efficiently distribute large numbers of byes across early rounds</li>
+</ul>
+<p><strong>FR-3.5:</strong> When there are insufficient designated bye fighters, the system shall support bye-pairing:</p>
+<ul>
+<li>Detect when the number of available bye fighters is less than the number of byes needed</li>
+<li>Automatically pair two tournament fighters who would have received byes</li>
+<li>Both fighters in a bye-pairing match shall compete in an actual match</li>
+<li>Both fighters shall advance to the next round regardless of the match outcome</li>
+<li>Both fighters shall receive a win in their statistics</li>
+<li>The actual match outcome shall be recorded for reference purposes</li>
+<li>Bye-pairing matches shall be clearly marked and distinguished from regular matches</li>
+</ul>
+<p><strong>FR-3.6:</strong> Bye fights may span multiple rounds:</p>
+<ul>
+<li>If many bye fights are needed, they may extend into multiple early rounds</li>
+<li>The system shall manage bye fight distribution across rounds to reach the target bracket size</li>
+<li>Tournament fighters advance automatically from bye fights</li>
+<li>Bye-pairing matches follow the same round distribution rules</li>
+<li>For large tournaments (64-128 fighters), byes may be distributed across 2-3 initial rounds</li>
+</ul>
+<p><strong>FR-3.7:</strong> The system shall ensure the correct number of tournament fighters reach the main bracket rounds based on bracket size.</p>
+<p><strong>FR-3.8:</strong> Tournament progression stages by bracket size:</p>
+<p><strong>16-Fighter Bracket:</strong></p>
+<ul>
+<li>Sweet 16 (16 fighters) → Elite 8 (8) → Semi-Finals (4) → Finals (2)</li>
+</ul>
+<p><strong>32-Fighter Bracket:</strong></p>
+<ul>
+<li>Round of 32 (32 fighters) → Sweet 16 (16) → Elite 8 (8) → Semi-Finals (4) → Finals (2)</li>
+</ul>
+<p><strong>64-Fighter Bracket:</strong></p>
+<ul>
+<li>Round of 64 (64 fighters) → Round of 32 (32) → Sweet 16 (16) → Elite 8 (8) → Semi-Finals (4) → Finals (2)</li>
+</ul>
+<p><strong>128-Fighter Bracket:</strong></p>
+<ul>
+<li>Round of 128 (128 fighters) → Round of 64 (64) → Round of 32 (32) → Sweet 16 (16) → Elite 8 (8) → Semi-Finals (4) → Finals (2)</li>
+</ul>
+<h3 id="24-double-elimination-bracket-structure">2.4 Double Elimination Bracket Structure</h3>
+<p><strong>FR-4.1:</strong> The system shall maintain two separate brackets:</p>
+<ul>
+<li>Winner's Bracket (upper bracket)</li>
+<li>Loser's Bracket (lower bracket)</li>
+</ul>
+<p><strong>FR-4.2:</strong> Winner's Bracket Structure varies by bracket size:</p>
+<p><strong>16-Fighter Bracket (4 rounds):</strong></p>
+<ul>
+<li>Round 1: Sweet 16 - 16 fighters compete (8 matches)</li>
+<li>Round 2: Elite 8 - 8 fighters compete (4 matches)</li>
+<li>Round 3: Semi-Finals - 4 fighters compete (2 matches)</li>
+<li>Round 4: Finals - 2 fighters compete (1 match)</li>
+</ul>
+<p><strong>32-Fighter Bracket (5 rounds):</strong></p>
+<ul>
+<li>Round 1: Round of 32 - 32 fighters compete (16 matches)</li>
+<li>Round 2: Sweet 16 - 16 fighters compete (8 matches)</li>
+<li>Round 3: Elite 8 - 8 fighters compete (4 matches)</li>
+<li>Round 4: Semi-Finals - 4 fighters compete (2 matches)</li>
+<li>Round 5: Finals - 2 fighters compete (1 match)</li>
+</ul>
+<p><strong>64-Fighter Bracket (6 rounds):</strong></p>
+<ul>
+<li>Round 1: Round of 64 - 64 fighters compete (32 matches)</li>
+<li>Round 2: Round of 32 - 32 fighters compete (16 matches)</li>
+<li>Round 3: Sweet 16 - 16 fighters compete (8 matches)</li>
+<li>Round 4: Elite 8 - 8 fighters compete (4 matches)</li>
+<li>Round 5: Semi-Finals - 4 fighters compete (2 matches)</li>
+<li>Round 6: Finals - 2 fighters compete (1 match)</li>
+</ul>
+<p><strong>128-Fighter Bracket (7 rounds):</strong></p>
+<ul>
+<li>Round 1: Round of 128 - 128 fighters compete (64 matches)</li>
+<li>Round 2: Round of 64 - 64 fighters compete (32 matches)</li>
+<li>Round 3: Round of 32 - 32 fighters compete (16 matches)</li>
+<li>Round 4: Sweet 16 - 16 fighters compete (8 matches)</li>
+<li>Round 5: Elite 8 - 8 fighters compete (4 matches)</li>
+<li>Round 6: Semi-Finals - 4 fighters compete (2 matches)</li>
+<li>Round 7: Finals - 2 fighters compete (1 match)</li>
+</ul>
+<p><strong>Note:</strong> Initial rounds may include bye fights to reach the target bracket size. Byes are distributed in early rounds before the main bracket progression begins.</p>
+<p><strong>FR-4.3:</strong> Winner's Bracket Rules:</p>
+<ul>
+<li>Winners advance to the next round in the winner's bracket</li>
+<li>Losers drop to the loser's bracket at the appropriate stage</li>
+</ul>
+<p><strong>FR-4.4:</strong> Loser's Bracket Structure varies by bracket size:</p>
+<p><strong>16-Fighter Bracket:</strong> 7 loser's bracket rounds
+<strong>32-Fighter Bracket:</strong> 9 loser's bracket rounds
+<strong>64-Fighter Bracket:</strong> 11 loser's bracket rounds
+<strong>128-Fighter Bracket:</strong> 13 loser's bracket rounds</p>
+<p><strong>Loser's Bracket Rules:</strong></p>
+<ul>
+<li>Winners advance to the next round in the loser's bracket</li>
+<li>Losers are eliminated from the tournament (second loss)</li>
+<li>The loser's bracket runs parallel to the winner's bracket</li>
+<li>Losers from winner's bracket enter loser's bracket at corresponding stages</li>
+<li>Loser's bracket has approximately 2n-1 rounds where n is the number of winner's bracket rounds</li>
+</ul>
+<p><strong>FR-4.5:</strong> Semi-Finals Stage Complexity:</p>
+<ul>
+<li>At the semi-finals stage, matches may include:
+<ul>
+<li>Winner's bracket semi-finals (2 matches)</li>
+<li>Loser's bracket matches running concurrently</li>
+<li>Mixed pairings where winner's bracket losers face loser's bracket winners</li>
+</ul>
+</li>
+<li>The system shall handle the complexity of multiple bracket interactions at this stage</li>
+</ul>
+<p><strong>FR-4.6:</strong> The system shall track the round number separately for each bracket.</p>
+<p><strong>FR-4.7:</strong> Grand Finals:</p>
+<ul>
+<li>The winner's bracket champion faces the loser's bracket champion</li>
+<li>If the loser's bracket champion wins, a second grand final match is required (bracket reset)</li>
+<li>The winner of the final match is the tournament champion</li>
+</ul>
+<h3 id="25-pairing-logic-for-subsequent-rounds">2.5 Pairing Logic for Subsequent Rounds</h3>
+<p><strong>FR-5.1:</strong> The system shall track all previous matchups within the current tournament.</p>
+<p><strong>FR-5.2:</strong> When pairing fighters for subsequent rounds, the system shall:</p>
+<ul>
+<li>Prioritize pairing fighters who have not faced each other</li>
+<li>Only allow rematches when mathematically necessary (typically in final rounds)</li>
+<li>Maintain bracket integrity (position-based pairing)</li>
+</ul>
+<p><strong>FR-5.3:</strong> For winner's bracket subsequent rounds:</p>
+<ul>
+<li>Pair winners from adjacent matches in the previous round</li>
+<li>Follow standard single-elimination bracket structure</li>
+</ul>
+<p><strong>FR-5.4:</strong> For loser's bracket subsequent rounds:</p>
+<ul>
+<li>Alternate between receiving new losers from winner's bracket and advancing existing loser's bracket fighters</li>
+<li>Maintain proper bracket flow to ensure correct number of rounds</li>
+</ul>
+<p><strong>FR-5.5:</strong> The system shall provide visual indication when a rematch is unavoidable.</p>
+<h3 id="26-match-management-and-scoring">2.6 Match Management and Scoring</h3>
+<p><strong>FR-6.1:</strong> The system shall display current active matches for each round.</p>
+<p><strong>FR-6.2:</strong> For each match, the system shall:</p>
+<ul>
+<li>Display both fighter names</li>
+<li>Show match number and round</li>
+<li>Indicate which bracket (winner's or loser's)</li>
+<li>Provide interface to record match result</li>
+</ul>
+<p><strong>FR-6.3:</strong> Match results shall include:</p>
+<ul>
+<li>Winner selection (required)</li>
+<li>Match notes (optional)</li>
+<li>Timestamp of result entry</li>
+<li>Indication if match was a bye fight</li>
+</ul>
+<p><strong>FR-6.4:</strong> For bye fights, the system shall:</p>
+<ul>
+<li>Automatically designate the tournament fighter as the winner</li>
+<li>Record the actual fight outcome for reference</li>
+<li>Ensure the bye fighter does not advance</li>
+<li>Mark the match as a bye fight in the system</li>
+</ul>
+<p><strong>FR-6.5:</strong> The system shall prevent advancing to the next round until all current round matches are completed.</p>
+<p><strong>FR-6.6:</strong> The system shall allow editing of match results before the next round begins.</p>
+<h3 id="27-real-time-updates">2.7 Real-time Updates</h3>
+<p><strong>FR-7.1:</strong> The system shall update the bracket display in real-time as match results are entered.</p>
+<p><strong>FR-7.2:</strong> Multiple users viewing the bracket shall see synchronized updates.</p>
+<p><strong>FR-7.3:</strong> The system shall display current match status (pending, in progress, completed).</p>
+<p><strong>FR-7.4:</strong> Real-time updates shall include:</p>
+<ul>
+<li>Match results</li>
+<li>Bracket progression</li>
+<li>Current round status</li>
+<li>Fighter advancement</li>
+</ul>
+<h3 id="28-tournament-progression-and-completion">2.8 Tournament Progression and Completion</h3>
+<p><strong>FR-8.1:</strong> The system shall automatically generate the next round of matches when all current matches are complete.</p>
+<p><strong>FR-8.2:</strong> The system shall track tournament progress:</p>
+<ul>
+<li>Current round in winner's bracket</li>
+<li>Current round in loser's bracket</li>
+<li>Number of fighters remaining</li>
+<li>Number of fighters eliminated</li>
+</ul>
+<p><strong>FR-8.3:</strong> The system shall identify when the tournament reaches the grand finals.</p>
+<p><strong>FR-8.4:</strong> Upon tournament completion, the system shall:</p>
+<ul>
+<li>Display the tournament champion</li>
+<li>Show final bracket standings</li>
+<li>Provide tournament summary statistics</li>
+</ul>
+<h3 id="29-bracket-visualization">2.9 Bracket Visualization</h3>
+<p><strong>FR-9.1:</strong> The system shall display a visual representation of both brackets with adaptive rendering based on tournament size.</p>
+<p><strong>FR-9.2:</strong> The bracket display shall show:</p>
+<ul>
+<li>All matches with fighter names</li>
+<li>Match results (winner highlighted)</li>
+<li>Current active matches</li>
+<li>Bye assignments</li>
+<li>Bracket progression lines</li>
+</ul>
+<p><strong>FR-9.3:</strong> Bracket visualization modes by tournament size:</p>
+<ul>
+<li><strong>Small (≤32 fighters):</strong> Full bracket view with animations and detailed match cards</li>
+<li><strong>Medium (33-64 fighters):</strong> Focused view showing active rounds with collapsible completed rounds</li>
+<li><strong>Large (65-128 fighters):</strong> Compact view with minimap navigation and virtual scrolling</li>
+<li><strong>Mobile:</strong> List view for all sizes with expandable match details</li>
+</ul>
+<p><strong>FR-9.4:</strong> The system shall support zooming and panning for large brackets.</p>
+<p><strong>FR-9.5:</strong> The system shall provide a printable bracket view optimized for each bracket size.</p>
+<p><strong>FR-9.6:</strong> The system shall provide a minimap overview for tournaments with 64+ fighters.</p>
+<hr>
+<h2 id="3-non-functional-requirements">3. Non-Functional Requirements</h2>
+<h3 id="31-performance">3.1 Performance</h3>
+<p><strong>NFR-1.1:</strong> The system shall generate initial brackets for up to 128 fighters within 2 seconds.</p>
+<p><strong>NFR-1.2:</strong> Bracket generation performance targets:</p>
+<ul>
+<li>2-16 fighters: &lt; 0.5 seconds</li>
+<li>17-32 fighters: &lt; 1 second</li>
+<li>33-64 fighters: &lt; 1.5 seconds</li>
+<li>65-128 fighters: &lt; 2 seconds</li>
+</ul>
+<p><strong>NFR-1.3:</strong> Real-time updates shall propagate to all clients within acceptable timeframes:</p>
+<ul>
+<li>Small tournaments (100 viewers): &lt; 1 second</li>
+<li>Medium tournaments (150 viewers): &lt; 1.5 seconds</li>
+<li>Large tournaments (200 viewers): &lt; 2 seconds</li>
+</ul>
+<p><strong>NFR-1.4:</strong> The system shall support concurrent viewers based on tournament size:</p>
+<ul>
+<li>Small tournaments (≤32): 100+ concurrent viewers</li>
+<li>Medium tournaments (33-64): 150+ concurrent viewers</li>
+<li>Large tournaments (65-128): 200+ concurrent viewers</li>
+</ul>
+<p><strong>Note:</strong> Larger tournaments typically attract more spectators. The system must scale to handle increased viewer load for major championship events. Real-time update latency may increase slightly with viewer count due to WebSocket broadcast overhead, but shall remain within acceptable limits.</p>
+<p><strong>NFR-1.5:</strong> Page load time for bracket visualization:</p>
+<ul>
+<li>Small brackets: &lt; 2 seconds</li>
+<li>Medium brackets: &lt; 3 seconds</li>
+<li>Large brackets: &lt; 4 seconds</li>
+</ul>
+<p><strong>NFR-1.6:</strong> The system shall use caching strategies to optimize performance for large brackets.</p>
+<p><strong>NFR-1.7:</strong> The system shall implement virtual scrolling for match lists exceeding 50 items.</p>
+<h3 id="32-usability">3.2 Usability</h3>
+<p><strong>NFR-2.1:</strong> The user interface shall be intuitive and require minimal training.</p>
+<p><strong>NFR-2.2:</strong> The system shall be responsive and work on desktop, tablet, and mobile devices.</p>
+<p><strong>NFR-2.3:</strong> The bracket visualization shall be clear and easy to follow.</p>
+<p><strong>NFR-2.4:</strong> The system shall provide helpful error messages and validation feedback.</p>
+<h3 id="33-reliability">3.3 Reliability</h3>
+<p><strong>NFR-3.1:</strong> The system shall maintain data integrity throughout the tournament.</p>
+<p><strong>NFR-3.2:</strong> The system shall prevent data loss in case of network interruption.</p>
+<p><strong>NFR-3.3:</strong> The system shall validate all user inputs to prevent invalid tournament states.</p>
+<h3 id="34-security">3.4 Security</h3>
+<p><strong>NFR-4.1:</strong> Only authorized administrators shall be able to modify tournament data.</p>
+<p><strong>NFR-4.2:</strong> The system shall support read-only access for spectators.</p>
+<p><strong>NFR-4.3:</strong> The system shall log all administrative actions for audit purposes.</p>
+<h3 id="35-maintainability">3.5 Maintainability</h3>
+<p><strong>NFR-5.1:</strong> The codebase shall follow modern web development best practices.</p>
+<p><strong>NFR-5.2:</strong> The system shall be modular and extensible for future enhancements.</p>
+<p><strong>NFR-5.3:</strong> The system shall include comprehensive documentation.</p>
+<hr>
+<h2 id="4-user-roles-and-permissions">4. User Roles and Permissions</h2>
+<h3 id="41-administrator">4.1 Administrator</h3>
+<ul>
+<li>Register and manage fighters</li>
+<li>Select pairing strategy</li>
+<li>Generate brackets</li>
+<li>Record match results</li>
+<li>Edit tournament settings</li>
+<li>View all tournament data</li>
+</ul>
+<h3 id="42-spectator-read-only">4.2 Spectator (Read-only)</h3>
+<ul>
+<li>View current bracket</li>
+<li>View match results</li>
+<li>View fighter information</li>
+<li>View tournament progress</li>
+</ul>
+<hr>
+<h2 id="5-system-constraints">5. System Constraints</h2>
+<p><strong>C-1:</strong> The system shall focus on managing a single tournament at a time.</p>
+<p><strong>C-2:</strong> The system shall be web-based and accessible via modern browsers (Chrome, Firefox, Safari, Edge - latest 2 versions).</p>
+<p><strong>C-3:</strong> The system shall not require mobile app installation.</p>
+<p><strong>C-4:</strong> Fighter profiles shall be basic (name, seeding) without extensive historical data.</p>
+<p><strong>C-5:</strong> Match history tracking shall be limited to the current tournament only.</p>
+<p><strong>C-6:</strong> Maximum tournament size is limited to 128 fighters to ensure optimal performance and usability.</p>
+<p><strong>C-7:</strong> Browser memory requirements increase with tournament size:</p>
+<ul>
+<li>Small tournaments (≤32): Standard browser memory</li>
+<li>Medium tournaments (33-64): 2GB+ recommended</li>
+<li>Large tournaments (65-128): 4GB+ recommended</li>
+</ul>
+<hr>
+<h2 id="6-assumptions-and-dependencies">6. Assumptions and Dependencies</h2>
+<p><strong>A-1:</strong> Administrators have basic computer literacy and web browser access.</p>
+<p><strong>A-2:</strong> Internet connectivity is available during tournament operation.</p>
+<p><strong>A-3:</strong> Match results are entered manually by administrators.</p>
+<p><strong>A-4:</strong> The system does not need to integrate with external tournament management systems.</p>
+<p><strong>A-5:</strong> SCA heavy combat follows standard double elimination tournament rules.</p>
+<hr>
+<h2 id="7-future-enhancements-out-of-scope-for-v20">7. Future Enhancements (Out of Scope for v2.0)</h2>
+<ul>
+<li>Multi-tournament support</li>
+<li>Historical fighter statistics across tournaments</li>
+<li>Automated scheduling with time slots</li>
+<li>Fighter self-registration portal</li>
+<li>Mobile native applications</li>
+<li>Integration with scoring devices</li>
+<li>Video replay integration</li>
+<li>Spectator betting/predictions</li>
+<li>Export to external tournament platforms</li>
+<li>Advanced analytics and reporting</li>
+<li>Support for tournaments larger than 128 fighters</li>
+<li>AI-powered bracket optimization</li>
+<li>Automated bracket balancing recommendations</li>
+</ul>
+<hr>
+<h2 id="8-success-criteria">8. Success Criteria</h2>
+<p>The system shall be considered successful when:</p>
+<ol>
+<li>Administrators can register fighters and generate brackets using all three pairing methods</li>
+<li>The double elimination bracket correctly manages winner's and loser's brackets</li>
+<li>Byes are properly distributed to reach power-of-2 bracket sizes</li>
+<li>The system prevents unnecessary rematches until final rounds</li>
+<li>Real-time updates work reliably for all connected users</li>
+<li>The tournament can progress from start to completion without manual intervention</li>
+<li>The bracket visualization is clear and easy to understand</li>
+<li>The system handles edge cases (odd numbers, byes, grand finals) correctly</li>
+</ol>
+<hr>
+<h2 id="9-glossary">9. Glossary</h2>
+<ul>
+<li><strong>Bye:</strong> A round where a fighter automatically advances without competing</li>
+<li><strong>Bye Fighter:</strong> A designated opponent who participates in matches but does not advance through the tournament</li>
+<li><strong>Bye-Pairing:</strong> A match between two tournament fighters where both advance regardless of outcome, used when bye fighters are insufficient</li>
+<li><strong>Double Elimination:</strong> Tournament format where a fighter must lose twice to be eliminated</li>
+<li><strong>Grand Finals:</strong> Final match between winner's bracket and loser's bracket champions</li>
+<li><strong>Precedence:</strong> Priority or ranking used for initial pairing</li>
+<li><strong>Seeding:</strong> Pre-tournament ranking of fighters</li>
+<li><strong>Winner's Bracket:</strong> Upper bracket where undefeated fighters compete</li>
+<li><strong>Loser's Bracket:</strong> Lower bracket where fighters with one loss compete</li>
+<li><strong>SCA:</strong> Society for Creative Anachronism</li>
+<li><strong>Power of 2:</strong> Numbers like 2, 4, 8, 16, 32, 64, 128 (2^n)</li>
+</ul>
+<hr>
+<h2 id="10-acceptance-criteria">10. Acceptance Criteria</h2>
+<h3 id="test-scenario-1-random-pairing-with-byes-small-tournament">Test Scenario 1: Random Pairing with Byes (Small Tournament)</h3>
+<ul>
+<li>Register 13 fighters</li>
+<li>Select random pairing</li>
+<li>Verify 3 byes are assigned (to reach 16-fighter bracket)</li>
+<li>Verify bracket generates correctly with Sweet 16, Elite 8, Final 4, and Finals</li>
+<li>Complete tournament to grand finals</li>
+</ul>
+<h3 id="test-scenario-2-precedence-based-pairing-medium-tournament">Test Scenario 2: Precedence-Based Pairing (Medium Tournament)</h3>
+<ul>
+<li>Register 47 fighters with seeding</li>
+<li>Select precedence pairing</li>
+<li>Verify 17 byes are assigned (to reach 64-fighter bracket)</li>
+<li>Verify highest seeds get byes</li>
+<li>Verify proper seed matchups</li>
+<li>Verify progression through all rounds to grand finals</li>
+<li>Complete tournament to grand finals</li>
+</ul>
+<h3 id="test-scenario-3-challenge-based-pairing">Test Scenario 3: Challenge-Based Pairing</h3>
+<ul>
+<li>Register 10 fighters</li>
+<li>Allow fighters to select opponents</li>
+<li>Verify 6 byes are assigned (to reach Sweet 16)</li>
+<li>Verify challenges are recorded</li>
+<li>Verify remaining fighters are paired appropriately</li>
+<li>Verify progression through Sweet 16, Elite 8, Final 4, and Finals</li>
+<li>Complete tournament to grand finals</li>
+</ul>
+<h3 id="test-scenario-4-bye-pairing-with-insufficient-bye-fighters-small-tournament">Test Scenario 4: Bye-Pairing with Insufficient Bye Fighters (Small Tournament)</h3>
+<ul>
+<li>Register 13 tournament fighters</li>
+<li>Register only 1 bye fighter (need 3 byes total)</li>
+<li>Select random pairing</li>
+<li>Verify system detects shortage: 2 bye-pairing matches needed</li>
+<li>Verify 2 bye-pairing matches are created between tournament fighters</li>
+<li>Verify 1 regular bye fight is created with the available bye fighter</li>
+<li>Record results for bye-pairing matches</li>
+<li>Verify both fighters in each bye-pairing match receive wins</li>
+<li>Verify both fighters in each bye-pairing match advance to next round</li>
+<li>Verify bracket progresses correctly to 16-fighter bracket</li>
+<li>Complete tournament to grand finals</li>
+</ul>
+<h3 id="test-scenario-7-large-tournament-128-fighters">Test Scenario 7: Large Tournament (128 Fighters)</h3>
+<ul>
+<li>Register 83 tournament fighters</li>
+<li>Register sufficient bye fighters or use bye-pairing</li>
+<li>Select precedence pairing</li>
+<li>Verify 45 byes are assigned (to reach 128-fighter bracket)</li>
+<li>Verify bracket generates with 7 winner's rounds and 13 loser's rounds</li>
+<li>Verify performance meets requirements (&lt; 2 second generation)</li>
+<li>Verify UI renders correctly with compact view and minimap</li>
+<li>Record match results across multiple rounds</li>
+<li>Verify real-time updates work efficiently</li>
+<li>Complete tournament to grand finals</li>
+</ul>
+<h3 id="test-scenario-8-performance-testing">Test Scenario 8: Performance Testing</h3>
+<ul>
+<li>Test bracket generation time for 16, 32, 64, and 128 fighter tournaments</li>
+<li>Verify all generation times meet performance requirements</li>
+<li>Test concurrent viewer support at each bracket size</li>
+<li>Verify page load times meet requirements</li>
+<li>Test virtual scrolling with 100+ matches</li>
+<li>Verify caching effectiveness for large brackets</li>
+</ul>
+<h3 id="test-scenario-5-rematch-prevention">Test Scenario 5: Rematch Prevention</h3>
+<ul>
+<li>Track all matchups throughout tournament</li>
+<li>Verify no rematches occur until mathematically necessary</li>
+<li>Verify system indicates when rematch is unavoidable</li>
+</ul>
+<h3 id="test-scenario-6-real-time-updates">Test Scenario 6: Real-time Updates</h3>
+<ul>
+<li>Open bracket view in multiple browser windows</li>
+<li>Record match result in one window</li>
+<li>Verify all windows update within 1 second</li>
+<li>Verify bracket progression is synchronized</li>
+</ul>
+<h3 id="test-scenario-6-semi-finals-complexity">Test Scenario 6: Semi-Finals Complexity</h3>
+<ul>
+<li>Progress tournament to semi-finals stage</li>
+<li>Verify correct handling of winner's bracket semi-finals</li>
+<li>Verify correct handling of loser's bracket matches at same stage</li>
+<li>Verify proper interaction between brackets</li>
+<li>Complete to grand finals</li>
+</ul>
+<hr>
+<p><strong>Document End</strong></p>
+
+</body>
+</html>
