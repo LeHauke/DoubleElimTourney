@@ -70,10 +70,10 @@ flowchart TD
     Generate --> Distribute[Distribute Byes<br/>Across Rounds]
     Distribute --> Ready[Bracket Ready]
     
-    style B16 fill:#90EE90
-    style B32 fill:#87CEEB
-    style B64 fill:#FFD700
-    style B128 fill:#FF6B6B
+    style B16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style B32 fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
+    style B64 fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style B128 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
 ```
 
 ### 2.2 16-Fighter Bracket Structure (Sweet 16)
@@ -99,16 +99,16 @@ graph TD
     
     GF --> Champion[Tournament<br/>Champion]
     
-    style W1 fill:#90EE90
-    style W2 fill:#90EE90
-    style W3 fill:#90EE90
-    style W4 fill:#90EE90
-    style L1 fill:#FFB6C1
-    style L2 fill:#FFB6C1
-    style L3 fill:#FFB6C1
-    style L4 fill:#FFB6C1
-    style GF fill:#FFD700
-    style Champion fill:#FFD700
+    style W1 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style W2 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style W3 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style W4 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style L1 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style L2 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style L3 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style L4 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style Champion fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
 
 ### 2.3 32-Fighter Bracket Structure
@@ -137,17 +137,17 @@ graph TD
     
     GF --> Champion[Tournament<br/>Champion]
     
-    style W1 fill:#90EE90
-    style W2 fill:#90EE90
-    style W3 fill:#90EE90
-    style W4 fill:#90EE90
-    style W5 fill:#90EE90
-    style L1 fill:#FFB6C1
-    style L2 fill:#FFB6C1
-    style L3 fill:#FFB6C1
-    style L4 fill:#FFB6C1
-    style L5 fill:#FFB6C1
-    style GF fill:#FFD700
+    style W1 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style W2 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style W3 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style W4 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style W5 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style L1 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style L2 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style L3 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style L4 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style L5 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
 
 ### 2.4 64-Fighter Bracket Structure
@@ -179,8 +179,8 @@ graph TD
     
     GF --> Champion[Tournament<br/>Champion]
     
-    style W1 fill:#90EE90
-    style GF fill:#FFD700
+    style W1 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
 
 ### 2.5 128-Fighter Bracket Structure
@@ -210,10 +210,10 @@ graph TD
     
     GF --> Champion[Tournament<br/>Champion]
     
-    style W1 fill:#90EE90
-    style L1 fill:#FFB6C1
-    style GF fill:#FFD700
-    style Champion fill:#FFD700
+    style W1 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style L1 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style Champion fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
 
 ### 2.6 Bracket Progression Rules
@@ -243,9 +243,9 @@ flowchart TD
     CheckFinals -->|Yes| GrandFinals[Grand Finals Match]
     CheckFinals -->|No| PairFighters[Pair Fighters for Next Round]
     
-    style MoveToLosers fill:#FFB6C1
-    style Eliminate fill:#FF6B6B
-    style GrandFinals fill:#FFD700
+    style MoveToLosers fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Eliminate fill:#B71C1C,stroke:#7F0000,stroke-width:2px,color:#fff
+    style GrandFinals fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
 
 ---
@@ -279,10 +279,10 @@ flowchart TD
     CreateMatches --> Note[Note: Bye fights may span<br/>into second round if needed]
     Note --> Sweet16[Sweet 16 Bracket Ready]
     
-    style CalcByes fill:#FFE4B5
-    style CreateByePairing fill:#FFD700
-    style PairWithByes fill:#FFB6C1
-    style Sweet16 fill:#90EE90
+    style CalcByes fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style CreateByePairing fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style PairWithByes fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Sweet16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ### 3.2 Precedence-Based Pairing Flow
@@ -309,10 +309,10 @@ flowchart TD
     CreateMatches --> Note[Note: Bye fights may span<br/>into second round if needed]
     Note --> Sweet16[Sweet 16 Bracket Ready]
     
-    style CreateByePairing fill:#FFD700
-    style TopSeeds fill:#FFB6C1
-    style Pair fill:#FFE4B5
-    style Sweet16 fill:#90EE90
+    style CreateByePairing fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style TopSeeds fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Pair fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style Sweet16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ### 3.3 Challenge-Based Pairing Flow
@@ -346,10 +346,10 @@ flowchart TD
     CreateMatches --> Note[Note: Bye fights may span<br/>into second round if needed]
     Note --> Sweet16[Sweet 16 Bracket Ready]
     
-    style Select fill:#FFE4B5
-    style CreateByePairing fill:#FFD700
-    style AutoPair fill:#FFB6C1
-    style Sweet16 fill:#90EE90
+    style Select fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style CreateByePairing fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style AutoPair fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Sweet16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ### 3.4 Bye-Pairing Flow (Insufficient Bye Fighters)
@@ -384,10 +384,10 @@ flowchart TD
     StandardFlow --> Complete
     PairRemaining --> Complete[Bracket Complete]
     
-    style CalcShortage fill:#FFB6C1
-    style CreatePairs fill:#FFD700
-    style MarkMatches fill:#FFD700
-    style Complete fill:#90EE90
+    style CalcShortage fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style CreatePairs fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style MarkMatches fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style Complete fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ---
@@ -431,10 +431,10 @@ flowchart TD
     
     NextRound --> End[Round Complete]
     
-    style Record fill:#FFE4B5
-    style MoveLoser fill:#FFB6C1
-    style Eliminate fill:#FF6B6B
-    style Broadcast fill:#87CEEB
+    style Record fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style MoveLoser fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Eliminate fill:#B71C1C,stroke:#7F0000,stroke-width:2px,color:#fff
+    style Broadcast fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
 ```
 
 ---
@@ -468,9 +468,9 @@ flowchart TD
     Validate -->|Yes| Complete[Pairings Complete]
     Validate -->|No| Error[Error: Odd Number]
     
-    style FindOpponent fill:#FFE4B5
-    style ForceRematch fill:#FFB6C1
-    style Complete fill:#90EE90
+    style FindOpponent fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style ForceRematch fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Complete fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ---
@@ -513,9 +513,9 @@ flowchart TD
     
     CompleteTourney --> ViewResults[View Final Results]
     
-    style Register fill:#FFE4B5
-    style RecordResult fill:#FFB6C1
-    style CompleteTourney fill:#90EE90
+    style Register fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style RecordResult fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style CompleteTourney fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
 ### 6.2 Spectator Workflow
@@ -544,9 +544,9 @@ flowchart TD
     Animate --> View
     Wait --> Updates
     
-    style View fill:#87CEEB
-    style Updates fill:#90EE90
-    style Animate fill:#FFD700
+    style View fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
+    style Updates fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style Animate fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
 
 ---
@@ -717,10 +717,10 @@ flowchart LR
     Result -->|Winner's Champion| Champion[Tournament Champion<br/>Winner's Champion]
     Result -->|Loser's Champion| Reset[Bracket Reset Required]
     
-    style WC fill:#90EE90
-    style LC fill:#FFB6C1
-    style Champion fill:#FFD700
-    style Reset fill:#FFE4B5
+    style WC fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style LC fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Champion fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style Reset fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
 ```
 
 ### 8.2 Scenario 2: Loser's Champion Wins (Bracket Reset)
@@ -735,9 +735,9 @@ flowchart LR
     GF2 --> Final{Winner?}
     Final --> Champion[Tournament Champion]
     
-    style LC1 fill:#FFB6C1
-    style Reset fill:#FFE4B5
-    style Champion fill:#FFD700
+    style LC1 fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Reset fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style Champion fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
 
 ---
