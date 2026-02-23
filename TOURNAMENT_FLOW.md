@@ -849,6 +849,29 @@ sequenceDiagram
     participant Server
     participant Database
     participant WebSocket
+    participant Spectators
+    
+    Admin->>Server: Record Match Result
+    Server->>Database: Update Match
+    Database-->>Server: Confirm Update
+    
+    Server->>Database: Update Fighter Stats
+    Database-->>Server: Confirm Update
+    
+    Server->>Database: Create Match History
+    Database-->>Server: Confirm Creation
+    
+    Server->>WebSocket: Broadcast Update
+    WebSocket->>Spectators: Push Match Result
+    WebSocket->>Spectators: Push Bracket Update
+    
+    Spectators->>Spectators: Animate Bracket Change
+    
+    Server->>Admin: Confirm Success
+    
+    Note over Server,Database: All updates in transaction
+    Note over WebSocket,Spectators: Real-time < 1 second
+```
 
 ---
 
@@ -1051,30 +1074,6 @@ Large Brackets (65-128 fighters):
 ├─ Paginated match lists
 ├─ Delayed updates (every 5 seconds)
 └─ Mobile: List view only
-```
-
-    participant Spectators
-    
-    Admin->>Server: Record Match Result
-    Server->>Database: Update Match
-    Database-->>Server: Confirm Update
-    
-    Server->>Database: Update Fighter Stats
-    Database-->>Server: Confirm Update
-    
-    Server->>Database: Create Match History
-    Database-->>Server: Confirm Creation
-    
-    Server->>WebSocket: Broadcast Update
-    WebSocket->>Spectators: Push Match Result
-    WebSocket->>Spectators: Push Bracket Update
-    
-    Spectators->>Spectators: Animate Bracket Change
-    
-    Server->>Admin: Confirm Success
-    
-    Note over Server,Database: All updates in transaction
-    Note over WebSocket,Spectators: Real-time < 1 second
 ```
 
 ---
