@@ -1,525 +1,276 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<title>REQUIREMENTS.md</title>
-<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
-
-<style>
-/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
-/*---------------------------------------------------------------------------------------------
- *  Copyright (c) Microsoft Corporation. All rights reserved.
- *  Licensed under the MIT License. See License.txt in the project root for license information.
- *--------------------------------------------------------------------------------------------*/
-
-body {
-	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
-	font-size: var(--vscode-markdown-font-size, 14px);
-	padding: 0 26px;
-	line-height: var(--vscode-markdown-line-height, 22px);
-	word-wrap: break-word;
-}
-
-#code-csp-warning {
-	position: fixed;
-	top: 0;
-	right: 0;
-	color: white;
-	margin: 16px;
-	text-align: center;
-	font-size: 12px;
-	font-family: sans-serif;
-	background-color:#444444;
-	cursor: pointer;
-	padding: 6px;
-	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
-}
-
-#code-csp-warning:hover {
-	text-decoration: none;
-	background-color:#007acc;
-	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
-}
-
-body.scrollBeyondLastLine {
-	margin-bottom: calc(100vh - 22px);
-}
-
-body.showEditorSelection .code-line {
-	position: relative;
-}
-
-body.showEditorSelection .code-active-line:before,
-body.showEditorSelection .code-line:hover:before {
-	content: "";
-	display: block;
-	position: absolute;
-	top: 0;
-	left: -12px;
-	height: 100%;
-}
-
-body.showEditorSelection li.code-active-line:before,
-body.showEditorSelection li.code-line:hover:before {
-	left: -30px;
-}
-
-.vscode-light.showEditorSelection .code-active-line:before {
-	border-left: 3px solid rgba(0, 0, 0, 0.15);
-}
-
-.vscode-light.showEditorSelection .code-line:hover:before {
-	border-left: 3px solid rgba(0, 0, 0, 0.40);
-}
-
-.vscode-light.showEditorSelection .code-line .code-line:hover:before {
-	border-left: none;
-}
-
-.vscode-dark.showEditorSelection .code-active-line:before {
-	border-left: 3px solid rgba(255, 255, 255, 0.4);
-}
-
-.vscode-dark.showEditorSelection .code-line:hover:before {
-	border-left: 3px solid rgba(255, 255, 255, 0.60);
-}
-
-.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
-	border-left: none;
-}
-
-.vscode-high-contrast.showEditorSelection .code-active-line:before {
-	border-left: 3px solid rgba(255, 160, 0, 0.7);
-}
-
-.vscode-high-contrast.showEditorSelection .code-line:hover:before {
-	border-left: 3px solid rgba(255, 160, 0, 1);
-}
-
-.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
-	border-left: none;
-}
-
-img {
-	max-width: 100%;
-	max-height: 100%;
-}
-
-a {
-	text-decoration: none;
-}
-
-a:hover {
-	text-decoration: underline;
-}
-
-a:focus,
-input:focus,
-select:focus,
-textarea:focus {
-	outline: 1px solid -webkit-focus-ring-color;
-	outline-offset: -1px;
-}
-
-hr {
-	border: 0;
-	height: 2px;
-	border-bottom: 2px solid;
-}
-
-h1 {
-	padding-bottom: 0.3em;
-	line-height: 1.2;
-	border-bottom-width: 1px;
-	border-bottom-style: solid;
-}
-
-h1, h2, h3 {
-	font-weight: normal;
-}
-
-table {
-	border-collapse: collapse;
-}
-
-table > thead > tr > th {
-	text-align: left;
-	border-bottom: 1px solid;
-}
-
-table > thead > tr > th,
-table > thead > tr > td,
-table > tbody > tr > th,
-table > tbody > tr > td {
-	padding: 5px 10px;
-}
-
-table > tbody > tr + tr > td {
-	border-top: 1px solid;
-}
-
-blockquote {
-	margin: 0 7px 0 5px;
-	padding: 0 16px 0 10px;
-	border-left-width: 5px;
-	border-left-style: solid;
-}
-
-code {
-	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
-	font-size: 1em;
-	line-height: 1.357em;
-}
-
-body.wordWrap pre {
-	white-space: pre-wrap;
-}
-
-pre:not(.hljs),
-pre.hljs code > div {
-	padding: 16px;
-	border-radius: 3px;
-	overflow: auto;
-}
-
-pre code {
-	color: var(--vscode-editor-foreground);
-	tab-size: 4;
-}
-
-/** Theming */
-
-.vscode-light pre {
-	background-color: rgba(220, 220, 220, 0.4);
-}
-
-.vscode-dark pre {
-	background-color: rgba(10, 10, 10, 0.4);
-}
-
-.vscode-high-contrast pre {
-	background-color: rgb(0, 0, 0);
-}
-
-.vscode-high-contrast h1 {
-	border-color: rgb(0, 0, 0);
-}
-
-.vscode-light table > thead > tr > th {
-	border-color: rgba(0, 0, 0, 0.69);
-}
-
-.vscode-dark table > thead > tr > th {
-	border-color: rgba(255, 255, 255, 0.69);
-}
-
-.vscode-light h1,
-.vscode-light hr,
-.vscode-light table > tbody > tr + tr > td {
-	border-color: rgba(0, 0, 0, 0.18);
-}
-
-.vscode-dark h1,
-.vscode-dark hr,
-.vscode-dark table > tbody > tr + tr > td {
-	border-color: rgba(255, 255, 255, 0.18);
-}
-
-</style>
-
-<style>
-/* Tomorrow Theme */
-/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
-/* Original theme - https://github.com/chriskempson/tomorrow-theme */
-
-/* Tomorrow Comment */
-.hljs-comment,
-.hljs-quote {
-	color: #8e908c;
-}
-
-/* Tomorrow Red */
-.hljs-variable,
-.hljs-template-variable,
-.hljs-tag,
-.hljs-name,
-.hljs-selector-id,
-.hljs-selector-class,
-.hljs-regexp,
-.hljs-deletion {
-	color: #c82829;
-}
-
-/* Tomorrow Orange */
-.hljs-number,
-.hljs-built_in,
-.hljs-builtin-name,
-.hljs-literal,
-.hljs-type,
-.hljs-params,
-.hljs-meta,
-.hljs-link {
-	color: #f5871f;
-}
-
-/* Tomorrow Yellow */
-.hljs-attribute {
-	color: #eab700;
-}
-
-/* Tomorrow Green */
-.hljs-string,
-.hljs-symbol,
-.hljs-bullet,
-.hljs-addition {
-	color: #718c00;
-}
-
-/* Tomorrow Blue */
-.hljs-title,
-.hljs-section {
-	color: #4271ae;
-}
-
-/* Tomorrow Purple */
-.hljs-keyword,
-.hljs-selector-tag {
-	color: #8959a8;
-}
-
-.hljs {
-	display: block;
-	overflow-x: auto;
-	color: #4d4d4c;
-	padding: 0.5em;
-}
-
-.hljs-emphasis {
-	font-style: italic;
-}
-
-.hljs-strong {
-	font-weight: bold;
-}
-</style>
-
-<style>
-/*
- * Markdown PDF CSS
- */
-
- body {
-	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
-	padding: 0 12px;
-}
-
-pre {
-	background-color: #f8f8f8;
-	border: 1px solid #cccccc;
-	border-radius: 3px;
-	overflow-x: auto;
-	white-space: pre-wrap;
-	overflow-wrap: break-word;
-}
-
-pre:not(.hljs) {
-	padding: 23px;
-	line-height: 19px;
-}
-
-blockquote {
-	background: rgba(127, 127, 127, 0.1);
-	border-color: rgba(0, 122, 204, 0.5);
-}
-
-.emoji {
-	height: 1.4em;
-}
-
-code {
-	font-size: 14px;
-	line-height: 19px;
-}
-
-/* for inline code */
-:not(pre):not(.hljs) > code {
-	color: #C9AE75; /* Change the old color so it seems less like an error */
-	font-size: inherit;
-}
-
-/* Page Break : use <div class="page"/> to insert page break
--------------------------------------------------------- */
-.page {
-	page-break-after: always;
-}
-
-</style>
-
-<style>
-/* Dark Theme Overrides for Black Background Compatibility */
-body {
-	background-color: #000000;
-	color: #e0e0e0;
-}
-
-/* Headings */
-h1, h2, h3, h4, h5, h6 {
-	color: #ffffff;
-}
-
-h1 {
-	border-bottom-color: #404040;
-}
-
-/* Links */
-a {
-	color: #4a9eff;
-}
-
-a:hover {
-	color: #6bb3ff;
-}
-
-/* Horizontal rules */
-hr {
-	border-bottom-color: #404040;
-}
-
-/* Tables */
-table > thead > tr > th {
-	border-color: rgba(255, 255, 255, 0.69);
-	color: #ffffff;
-}
-
-table > tbody > tr + tr > td {
-	border-color: rgba(255, 255, 255, 0.18);
-}
-
-/* Code blocks */
-pre {
-	background-color: #1a1a1a !important;
-	border: 1px solid #404040 !important;
-	color: #e0e0e0;
-}
-
-pre code {
-	color: #e0e0e0;
-}
-
-/* Inline code */
-:not(pre):not(.hljs) > code {
-	background-color: #1a1a1a;
-	color: #d4af37;
-	padding: 2px 4px;
-	border-radius: 3px;
-}
-
-/* Blockquotes */
-blockquote {
-	background: rgba(255, 255, 255, 0.05) !important;
-	border-left-color: #4a9eff !important;
-	color: #c0c0c0;
-}
-
-/* Syntax Highlighting - Dark Theme (Tomorrow Night) */
-.hljs {
-	background: #1a1a1a;
-	color: #c5c8c6;
-}
-
-.hljs-comment,
-.hljs-quote {
-	color: #969896;
-}
-
-.hljs-variable,
-.hljs-template-variable,
-.hljs-tag,
-.hljs-name,
-.hljs-selector-id,
-.hljs-selector-class,
-.hljs-regexp,
-.hljs-deletion {
-	color: #cc6666;
-}
-
-.hljs-number,
-.hljs-built_in,
-.hljs-builtin-name,
-.hljs-literal,
-.hljs-type,
-.hljs-params,
-.hljs-meta,
-.hljs-link {
-	color: #de935f;
-}
-
-.hljs-attribute {
-	color: #f0c674;
-}
-
-.hljs-string,
-.hljs-symbol,
-.hljs-bullet,
-.hljs-addition {
-	color: #b5bd68;
-}
-
-.hljs-title,
-.hljs-section {
-	color: #81a2be;
-}
-
-.hljs-keyword,
-.hljs-selector-tag {
-	color: #b294bb;
-}
-
-/* List items */
-ul, ol {
-	color: #e0e0e0;
-}
-
-li {
-	color: #e0e0e0;
-}
-
-/* Strong and emphasis */
-strong {
-	color: #ffffff;
-}
-
-em {
-	color: #d0d0d0;
-}
-
-/* Paragraphs */
-p {
-	color: #e0e0e0;
-}
-</style>
-
-<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src * 'self' data: https: file:; script-src * 'unsafe-inline'; style-src * 'unsafe-inline' https: file:; font-src * https: file:;">
+    <title>Markdown: Rich Preview</title>
+    <link rel="stylesheet" href="file:///Users/rrakich/.bobide/extensions/nur-srijan.markdown-rich-preview-1.2.0-universal/assets/vendor/highlight/styles/github-dark.min.css" onerror="console.error('Failed to load Highlight.js CSS:', this.href)">
+    <link rel="stylesheet" href="file:///Users/rrakich/.bobide/extensions/nur-srijan.markdown-rich-preview-1.2.0-universal/assets/vendor/katex/katex.min.css" onerror="console.error('Failed to load KaTeX CSS:', this.href)">
+    <script>
+        // Highlighting is done on the extension side during markdown parsing.
+        // No browser-side initialization of highlight.js is needed.
+
+        // Copy to clipboard function
+        function copyToClipboard(button) {
+            const codeBlock = button.closest('.code-block');
+            const code = codeBlock.querySelector('code').textContent;
+            navigator.clipboard.writeText(code).then(() => {
+                const originalText = button.textContent;
+                button.textContent = 'Copied!';
+                button.style.backgroundColor = '#4CAF50';
+                button.style.color = 'white';
+                setTimeout(() => {
+                    button.textContent = originalText;
+                    button.style.backgroundColor = '';
+                    button.style.color = '';
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy: ', err);
+            });
+        }
+    </script>
+    <style>
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe WPC', 'Segoe UI', system-ui, 'Ubuntu', 'Droid Sans', sans-serif;
+            font-size: 14px;
+            line-height: 1.6;
+            padding: 0 20px;
+            background-color: #000000;
+            color: #e0e0e0;
+        }
+        img.emoji {
+            height: 1em;
+            width: 1em;
+            margin: 0 .05em 0 .1em;
+            vertical-align: -0.1em;
+            display: inline;
+        }
+        h1, h2, h3, h4, h5, h6 {
+            font-weight: 600;
+            margin-top: 24px;
+            margin-bottom: 16px;
+            line-height: 1.25;
+        }
+        h1 {
+            font-size: 2em;
+            border-bottom: 1px solid #404040;
+            padding-bottom: 0.3em;
+            margin-top: 0.67em 0;
+            color: #ffffff;
+        }
+        h2 {
+            font-size: 1.5em;
+            border-bottom: 1px solid #404040;
+            padding-bottom: 0.3em;
+            margin-top: 1.5em;
+            color: #ffffff;
+        }
+        h3 {
+            font-size: 1.25em;
+            margin-top: 1.25em;
+            color: #f0f0f0;
+        }
+        h4 {
+            font-size: 1em;
+            margin-top: 1em;
+            color: #f0f0f0;
+        }
+        a {
+            color: #58a6ff;
+            text-decoration: none;
+        }
+        a:hover { 
+            text-decoration: underline; 
+        }
+        strong { 
+            font-weight: 600; 
+        }
+        pre {
+            background-color:rgb(9, 7, 10);
+            overflow: auto;
+            margin: 0;
+        }
+        code {
+            font-family: SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+            padding: 0.2em 0.4em;
+            font-size: 90%;
+        }
+        pre code {
+            background-color: transparent;
+            padding: 0;
+        }
+        .code-block {
+            position: relative;
+            background-color:rgb(9, 7, 10);
+            border-radius: 6px;
+            margin: 1em 0;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 10px;
+            background-color:rgb(32, 30, 43);
+            border-top-left-radius: 6px;
+            border-top-right-radius: 6px;
+        }
+        .language {
+            color: #efe9e9;
+            font-size: 0.9em;
+            font-family: SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+        }
+        .copy-button {
+            padding: 4px 8px;
+            font-size: 0.9em;
+            color: #efe9e9;
+            background-color: transparent;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .copy-button:hover {
+            background-color: #e9e9e9;
+            border-color: #ccc;
+        }
+        blockquote {
+            margin: 0;
+            padding: 0 1em;
+            color: #8b949e;
+            border-left: 0.25em solid #404040;
+        }
+        ul, ol {
+            padding-left: 2em;
+        }
+        table {
+            border-collapse: collapse;
+            border-spacing: 0;
+            width: 100%;
+            overflow: auto;
+            margin-bottom: 16px;
+        }
+        table th {
+            font-weight: 600;
+        }
+        table th, table td {
+            padding: 6px 13px;
+            border: 1px solid #404040;
+        }
+        table tr {
+            background-color: #0d1117;
+            border-top: 1px solid #404040;
+        }
+        table tr:nth-child(2n) {
+            background-color: #161b22;
+        }
+        img {
+            max-width: 100%;
+            box-sizing: content-box;
+        }
+        /* GitHub-style Alerts */
+        .markdown-alert {
+            padding: 0.25rem 1rem;
+            margin-bottom: 1rem;
+            color: inherit;
+            border-left: 0.25em solid #404040;
+            border-radius: 6px;
+            background-color: #0d1117;
+        }
+        .markdown-alert-title {
+            display: flex;
+            align-items: center;
+            font-weight: 500;
+            line-height: 1;
+        }
+        .markdown-alert-title svg {
+            margin-right: 8px;
+        }
+        .markdown-alert-note { border-left-color: #0969da; }
+        .markdown-alert-note .markdown-alert-title { color: #0969da; }
+        .markdown-alert-tip { border-left-color: #1a7f37; }
+        .markdown-alert-tip .markdown-alert-title { color: #1a7f37; }
+        .markdown-alert-important { border-left-color: #8250df; }
+        .markdown-alert-important .markdown-alert-title { color: #8250df; }
+        .markdown-alert-warning { border-left-color: #9a6700; }
+        .markdown-alert-warning .markdown-alert-title { color: #9a6700; }
+        .markdown-alert-caution { border-left-color: #d1242f; }
+        .markdown-alert-caution .markdown-alert-title { color: #d1242f; }
+
+        /* Footnotes */
+        .footnotes {
+            font-size: 12px;
+            color: #8b949e;
+            border-top: 1px solid #404040;
+            margin-top: 24px;
+        }
+        .footnotes ol {
+            padding-left: 16px;
+        }
+        .footnote-backref {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            margin-left: 4px;
+        }
+
+        /* Task Lists */
+        ul.contains-task-list {
+            list-style-type: none;
+            padding-left: 0;
+        }
+        .task-list-item {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 4px;
+        }
+        .task-list-item input[type="checkbox"] {
+            margin: 0.25em 0.5em 0 0;
+            vertical-align: middle;
+        }
+
+        /* Front Matter */
+        .front-matter {
+            margin-bottom: 24px;
+            border: 1px solid #404040;
+            border-radius: 6px;
+            padding: 12px;
+            background-color: #0d1117;
+        }
+        .front-matter table {
+            margin-bottom: 0;
+            border: none;
+        }
+        .front-matter table tr {
+            background-color: transparent;
+            border: none;
+        }
+        .front-matter table td {
+            border: none;
+            padding: 4px 8px;
+        }
+        .front-matter-title {
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: #8b949e;
+            text-transform: uppercase;
+        }
+    </style>
 </head>
 <body>
-  <script>
-    mermaid.initialize({
-      startOnLoad: true,
-      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
-          ? 'dark'
-          : 'default'
-    });
-  </script>
-<h1 id="sca-heavy-combat-double-elimination-tournament-system">SCA Heavy Combat Double Elimination Tournament System</h1>
+    <h1 id="sca-heavy-combat-double-elimination-tournament-system">SCA Heavy Combat Double Elimination Tournament System</h1>
 <h2 id="requirements-document">Requirements Document</h2>
 <p><strong>Version:</strong> 2.0
 <strong>Date:</strong> 2026-02-23
 <strong>Project Type:</strong> Web Application with Real-time Updates
 <strong>Enhancement:</strong> 128 Fighter Support with Dynamic Bracket Sizing</p>
-<hr>
+<hr />
 <h2 id="1-executive-summary">1. Executive Summary</h2>
 <p>This document outlines the requirements for a web-based double elimination tournament management system designed specifically for SCA (Society for Creative Anachronism) heavy combat tournaments. The system will manage fighter registration, bracket generation with multiple pairing strategies, real-time match scoring, and complete double elimination bracket progression.</p>
 <p><strong>Enhanced Capability:</strong> The system supports tournaments from 2 to 128 fighters with automatic bracket sizing (16, 32, 64, or 128 fighter brackets), providing flexibility for events of all sizes from local competitions to major championships.</p>
-<hr>
+<hr />
 <h2 id="2-functional-requirements">2. Functional Requirements</h2>
 <h3 id="21-fighter-registration">2.1 Fighter Registration</h3>
 <p><strong>FR-1.1:</strong> The system shall allow administrators to register fighters for a tournament.</p>
@@ -527,7 +278,7 @@ p {
 <ul>
 <li>Fighter name (required)</li>
 <li>Fighter ID (auto-generated, unique identifier)</li>
-<li>Fighter type (required, either &quot;tournament&quot; or &quot;bye&quot;)</li>
+<li>Fighter type (required, either "tournament" or "bye")</li>
 <li>Ranking/Precedence (optional, numeric value for precedence-based pairing)</li>
 <li>Chivalry status (required, boolean indicating if fighter is Chivalry)</li>
 <li>Notes (optional, free-text field for special considerations)</li>
@@ -562,7 +313,7 @@ p {
 <ul>
 <li><strong>FR-2.1.1:</strong> Fighters shall be randomly paired for the first round</li>
 <li><strong>FR-2.1.2:</strong> The random pairing algorithm shall ensure no fighter is paired with themselves</li>
-<li><strong>FR-2.1.3:</strong> The system shall provide a &quot;re-randomize&quot; option before tournament start</li>
+<li><strong>FR-2.1.3:</strong> The system shall provide a "re-randomize" option before tournament start</li>
 </ul>
 <h4 id="222-precedence-based-pairing">2.2.2 Precedence-Based Pairing</h4>
 <ul>
@@ -595,7 +346,7 @@ p {
 <li>Bye fighters are designated opponents who participate in matches but do not advance</li>
 <li>Tournament fighters paired with bye fighters automatically win, regardless of actual fight outcome</li>
 <li>Bye fighters provide combat experience but do not affect bracket progression</li>
-<li>The system shall track which fighters are designated as &quot;bye fighters&quot;</li>
+<li>The system shall track which fighters are designated as "bye fighters"</li>
 </ul>
 <p><strong>FR-3.4:</strong> The bye distribution algorithm shall:</p>
 <ul>
@@ -704,8 +455,7 @@ p {
 </ul>
 <p><strong>FR-4.5:</strong> Semi-Finals Stage Complexity:</p>
 <ul>
-<li>At the semi-finals stage, matches may include:
-<ul>
+<li>At the semi-finals stage, matches may include:<ul>
 <li>Winner's bracket semi-finals (2 matches)</li>
 <li>Loser's bracket matches running concurrently</li>
 <li>Mixed pairings where winner's bracket losers face loser's bracket winners</li>
@@ -811,7 +561,7 @@ p {
 <p><strong>FR-9.4:</strong> The system shall support zooming and panning for large brackets.</p>
 <p><strong>FR-9.5:</strong> The system shall provide a printable bracket view optimized for each bracket size.</p>
 <p><strong>FR-9.6:</strong> The system shall provide a minimap overview for tournaments with 64+ fighters.</p>
-<hr>
+<hr />
 <h2 id="3-non-functional-requirements">3. Non-Functional Requirements</h2>
 <h3 id="31-performance">3.1 Performance</h3>
 <p><strong>NFR-1.1:</strong> The system shall generate initial brackets for up to 128 fighters within 2 seconds.</p>
@@ -860,7 +610,7 @@ p {
 <p><strong>NFR-5.1:</strong> The codebase shall follow modern web development best practices.</p>
 <p><strong>NFR-5.2:</strong> The system shall be modular and extensible for future enhancements.</p>
 <p><strong>NFR-5.3:</strong> The system shall include comprehensive documentation.</p>
-<hr>
+<hr />
 <h2 id="4-user-roles-and-permissions">4. User Roles and Permissions</h2>
 <h3 id="41-administrator">4.1 Administrator</h3>
 <ul>
@@ -878,7 +628,7 @@ p {
 <li>View fighter information</li>
 <li>View tournament progress</li>
 </ul>
-<hr>
+<hr />
 <h2 id="5-system-constraints">5. System Constraints</h2>
 <p><strong>C-1:</strong> The system shall focus on managing a single tournament at a time.</p>
 <p><strong>C-2:</strong> The system shall be web-based and accessible via modern browsers (Chrome, Firefox, Safari, Edge - latest 2 versions).</p>
@@ -892,14 +642,14 @@ p {
 <li>Medium tournaments (33-64): 2GB+ recommended</li>
 <li>Large tournaments (65-128): 4GB+ recommended</li>
 </ul>
-<hr>
+<hr />
 <h2 id="6-assumptions-and-dependencies">6. Assumptions and Dependencies</h2>
 <p><strong>A-1:</strong> Administrators have basic computer literacy and web browser access.</p>
 <p><strong>A-2:</strong> Internet connectivity is available during tournament operation.</p>
 <p><strong>A-3:</strong> Match results are entered manually by administrators.</p>
 <p><strong>A-4:</strong> The system does not need to integrate with external tournament management systems.</p>
 <p><strong>A-5:</strong> SCA heavy combat follows standard double elimination tournament rules.</p>
-<hr>
+<hr />
 <h2 id="7-future-enhancements-out-of-scope-for-v20">7. Future Enhancements (Out of Scope for v2.0)</h2>
 <ul>
 <li>Multi-tournament support</li>
@@ -916,7 +666,7 @@ p {
 <li>AI-powered bracket optimization</li>
 <li>Automated bracket balancing recommendations</li>
 </ul>
-<hr>
+<hr />
 <h2 id="8-success-criteria">8. Success Criteria</h2>
 <p>The system shall be considered successful when:</p>
 <ol>
@@ -929,7 +679,7 @@ p {
 <li>The bracket visualization is clear and easy to understand</li>
 <li>The system handles edge cases (odd numbers, byes, grand finals) correctly</li>
 </ol>
-<hr>
+<hr />
 <h2 id="9-glossary">9. Glossary</h2>
 <ul>
 <li><strong>Bye:</strong> A round where a fighter automatically advances without competing</li>
@@ -944,7 +694,7 @@ p {
 <li><strong>SCA:</strong> Society for Creative Anachronism</li>
 <li><strong>Power of 2:</strong> Numbers like 2, 4, 8, 16, 32, 64, 128 (2^n)</li>
 </ul>
-<hr>
+<hr />
 <h2 id="10-acceptance-criteria">10. Acceptance Criteria</h2>
 <h3 id="test-scenario-1-random-pairing-with-byes-small-tournament">Test Scenario 1: Random Pairing with Byes (Small Tournament)</h3>
 <ul>
@@ -988,7 +738,7 @@ p {
 <li>Verify bracket progresses correctly to 16-fighter bracket</li>
 <li>Complete tournament to grand finals</li>
 </ul>
-<h3 id="test-scenario-7-large-tournament-128-fighters">Test Scenario 7: Large Tournament (128 Fighters)</h3>
+<h3 id="test-scenario-5-large-tournament-128-fighters">Test Scenario 5: Large Tournament (128 Fighters)</h3>
 <ul>
 <li>Register 83 tournament fighters</li>
 <li>Register sufficient bye fighters or use bye-pairing</li>
@@ -1001,7 +751,7 @@ p {
 <li>Verify real-time updates work efficiently</li>
 <li>Complete tournament to grand finals</li>
 </ul>
-<h3 id="test-scenario-8-performance-testing">Test Scenario 8: Performance Testing</h3>
+<h3 id="test-scenario-6-performance-testing">Test Scenario 6: Performance Testing</h3>
 <ul>
 <li>Test bracket generation time for 16, 32, 64, and 128 fighter tournaments</li>
 <li>Verify all generation times meet performance requirements</li>
@@ -1010,20 +760,20 @@ p {
 <li>Test virtual scrolling with 100+ matches</li>
 <li>Verify caching effectiveness for large brackets</li>
 </ul>
-<h3 id="test-scenario-5-rematch-prevention">Test Scenario 5: Rematch Prevention</h3>
+<h3 id="test-scenario-7-rematch-prevention">Test Scenario 7: Rematch Prevention</h3>
 <ul>
 <li>Track all matchups throughout tournament</li>
 <li>Verify no rematches occur until mathematically necessary</li>
 <li>Verify system indicates when rematch is unavoidable</li>
 </ul>
-<h3 id="test-scenario-6-real-time-updates">Test Scenario 6: Real-time Updates</h3>
+<h3 id="test-scenario-8-real-time-updates">Test Scenario 8: Real-time Updates</h3>
 <ul>
 <li>Open bracket view in multiple browser windows</li>
 <li>Record match result in one window</li>
 <li>Verify all windows update within 1 second</li>
 <li>Verify bracket progression is synchronized</li>
 </ul>
-<h3 id="test-scenario-6-semi-finals-complexity">Test Scenario 6: Semi-Finals Complexity</h3>
+<h3 id="test-scenario-9-semi-finals-complexity">Test Scenario 9: Semi-Finals Complexity</h3>
 <ul>
 <li>Progress tournament to semi-finals stage</li>
 <li>Verify correct handling of winner's bracket semi-finals</li>
@@ -1031,7 +781,7 @@ p {
 <li>Verify proper interaction between brackets</li>
 <li>Complete to grand finals</li>
 </ul>
-<hr>
+<hr />
 <p><strong>Document End</strong></p>
 
 </body>

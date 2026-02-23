@@ -521,7 +521,7 @@ The system shall be considered successful when:
 - Verify bracket progresses correctly to 16-fighter bracket
 - Complete tournament to grand finals
 
-### Test Scenario 7: Large Tournament (128 Fighters)
+### Test Scenario 5: Large Tournament (128 Fighters)
 - Register 83 tournament fighters
 - Register sufficient bye fighters or use bye-pairing
 - Select precedence pairing
@@ -533,7 +533,7 @@ The system shall be considered successful when:
 - Verify real-time updates work efficiently
 - Complete tournament to grand finals
 
-### Test Scenario 8: Performance Testing
+### Test Scenario 6: Performance Testing
 - Test bracket generation time for 16, 32, 64, and 128 fighter tournaments
 - Verify all generation times meet performance requirements
 - Test concurrent viewer support at each bracket size
@@ -541,18 +541,18 @@ The system shall be considered successful when:
 - Test virtual scrolling with 100+ matches
 - Verify caching effectiveness for large brackets
 
-### Test Scenario 5: Rematch Prevention
+### Test Scenario 7: Rematch Prevention
 - Track all matchups throughout tournament
 - Verify no rematches occur until mathematically necessary
 - Verify system indicates when rematch is unavoidable
 
-### Test Scenario 6: Real-time Updates
+### Test Scenario 8: Real-time Updates
 - Open bracket view in multiple browser windows
 - Record match result in one window
 - Verify all windows update within 1 second
 - Verify bracket progression is synchronized
 
-### Test Scenario 6: Semi-Finals Complexity
+### Test Scenario 9: Semi-Finals Complexity
 - Progress tournament to semi-finals stage
 - Verify correct handling of winner's bracket semi-finals
 - Verify correct handling of loser's bracket matches at same stage
