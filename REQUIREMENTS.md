@@ -77,7 +77,20 @@ This document outlines the requirements for a web-based double elimination tourn
 - **FR-2.3.4:** Unchallenged fighters shall be paired randomly or by precedence
 - **FR-2.3.5:** The system shall provide a challenge selection interface for fighters or administrators
 
-**FR-2.4:** The administrator shall select one pairing method before generating the initial bracket.
+#### 2.2.4 Pairing Adjustment (Drag-and-Drop)
+- **FR-2.4.1:** After any initial bracket is generated (and before the tournament is started), the system shall display the generated pairings in an editable pairing list.
+- **FR-2.4.2:** Administrators shall be able to manually adjust any pairing by dragging a fighter card from one match slot and dropping it onto a fighter card in a different match slot, swapping the two fighters' positions.
+- **FR-2.4.3:** A valid drop target is any match slot that is not already occupied by the same fighter being dragged.
+- **FR-2.4.4:** Swapping shall update both affected pairings atomically — no fighter shall appear in two pairings or in zero pairings after a swap.
+- **FR-2.4.5:** The system shall prevent a swap that would result in a fighter being paired against themselves.
+- **FR-2.4.6:** After a drag-and-drop swap, the system shall re-evaluate and visually flag any pairing that introduces a rematch (two fighters who have previously met in the current tournament).
+- **FR-2.4.7:** Bye-type slots (matches involving a designated bye fighter) shall be valid drop targets, allowing an administrator to redirect which tournament fighter receives a bye fight.
+- **FR-2.4.8:** The adjustment interface shall provide an Undo (single-level) action to revert the most recent swap.
+- **FR-2.4.9:** The adjustment interface shall provide a "Reset to Generated" action to restore the original algorithmically-generated pairing.
+- **FR-2.4.10:** Pairing adjustments shall not be possible once the tournament has been started (i.e., once any match result has been recorded).
+- **FR-2.4.11:** The interface shall provide keyboard-accessible alternatives to drag-and-drop for accessibility compliance (e.g., select fighter → select swap target via button or keyboard shortcut).
+
+**FR-2.4:** The administrator shall select one pairing method before generating the initial bracket, and may manually adjust the generated pairings before starting the tournament.
 
 ### 2.3 Bye System and Bracket Balancing
 

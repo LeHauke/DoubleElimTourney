@@ -98,6 +98,12 @@ AdminDashboard/
 ├── TournamentSetup/
 │   ├── PairingStrategySelector
 │   ├── BracketGenerator
+│   ├── PairingAdjustment/          ← NEW
+│   │   ├── PairingList             (renders all generated match slots as cards)
+│   │   ├── DraggableFighterSlot    (draggable fighter card within a match slot)
+│   │   ├── DropTarget              (drop zone; highlights valid/invalid on hover)
+│   │   ├── RematchWarningBadge     (flagged when a swap would create a rematch)
+│   │   └── AdjustmentToolbar       (Undo, Reset to Generated, Confirm Pairings)
 │   └── TournamentSettings
 ├── MatchManagement/
 │   ├── ActiveMatches
@@ -138,6 +144,34 @@ SpectatorView/
 ├── TournamentProgress
 └── FighterStats
 ```
+
+#### 3.1.4 Pairing Adjustment UI — Interaction Design
+
+The `PairingAdjustment` panel is shown in the **"Review Initial Bracket"** step, before the tournament is started. It is hidden once any match result has been recorded.
+
+**Layout:**
+- Each generated match is a row with two `DraggableFighterSlot` cards (`Fighter A | vs | Fighter B`).
+- Bye matches show the tournament fighter slot as draggable; the bye-fighter slot is a static label.
+- Rows are ordered by match number and scroll vertically.
+
+**Drag-and-drop mechanics (HTML5 Drag and Drop API):**
+- Dragging a slot reduces its opacity and sets `cursor: grabbing`.
+- Valid `DropTarget` slots highlight in blue on `dragover`; invalid targets (same match, same fighter) show a red border and reject the `drop` event.
+- On a successful drop the client dispatches an optimistic state update, then calls the server swap endpoint. On error, the optimistic update is rolled back.
+
+**Keyboard accessibility (FR-2.4.11):**
+- Tab moves focus between fighter slots.
+- Spacebar on a focused slot enters "swap mode" (selection border appears).
+- Tabbing to another slot and pressing Enter confirms the swap.
+- Escape cancels swap mode without changes.
+
+**Rematch detection:**
+- After each swap the client evaluates the updated pairings against match history already held in local state and renders a `RematchWarningBadge` on any match where both fighters have a prior head-to-head result in the current tournament.
+- The server also validates on `PUT /api/tournaments/:id/pairings/:matchId/swap` and returns a `rematchWarnings` array in the response.
+
+**Undo / Reset:**
+- Component state holds a single prior-pairing snapshot (last swap). "Undo" restores it without a server call by re-dispatching the inverse swap.
+- "Reset to Generated" calls `POST /api/tournaments/:id/pairings/generate` with the original strategy to restore server-authoritative pairings.
 
 ### 3.2 Backend Services
 
@@ -406,7 +440,33 @@ GET    /api/tournaments/:tournamentId/matches/history
 POST   /api/tournaments/:tournamentId/pairings/generate
 POST   /api/tournaments/:tournamentId/pairings/challenges
 GET    /api/tournaments/:tournamentId/pairings/preview
+PUT    /api/tournaments/:tournamentId/pairings/swap     ← NEW
 ```
+
+**`PUT /api/tournaments/:tournamentId/pairings/swap`**
+
+Atomically swaps two fighter slots across any two pending (pre-start) matches.
+
+Request body:
+```json
+{
+  "slotA": { "matchId": "uuid", "position": "fighter1" | "fighter2" },
+  "slotB": { "matchId": "uuid", "position": "fighter1" | "fighter2" }
+}
+```
+
+Response `200 OK`:
+```json
+{
+  "matches": [ <updated matchA>, <updated matchB> ],
+  "rematchWarnings": [ { "matchId": "uuid", "fighter1Id": "uuid", "fighter2Id": "uuid" } ]
+}
+```
+
+Validation errors (400):
+- `SAME_SLOT` — both slots refer to the same match position.
+- `SELF_PAIRING` — swap would result in a fighter facing themselves.
+- `TOURNAMENT_STARTED` — tournament is already in progress; swaps are locked.
 
 ---
 

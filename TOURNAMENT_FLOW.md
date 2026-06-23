@@ -587,13 +587,27 @@ flowchart TD
     More -->|No| SelectStrategy[Select Pairing Strategy]
     
     SelectStrategy --> Generate[Generate Bracket]
-    Generate --> Review[Review Initial Bracket]
+    Generate --> Review[Review Initial Pairings<br/>in Pairing Adjustment Panel]
     
-    Review --> Approve{Approve?}
-    Approve -->|No| Regenerate[Regenerate or Adjust]
-    Regenerate --> Review
+    Review --> Approve{Approve<br/>Pairings?}
     
-    Approve -->|Yes| StartTourney[Start Tournament]
+    Approve -->|Regenerate| Generate
+    Approve -->|Adjust Manually| AdjustPanel[Open Pairing Adjustment Panel]
+    
+    AdjustPanel --> DragDrop[Drag Fighter from one slot<br/>and drop onto another slot]
+    DragDrop --> SwapValid{Valid Swap?}
+    SwapValid -->|No - Self Pairing| DragDrop
+    SwapValid -->|Yes| ApplySwap[Apply Swap Atomically<br/>Both matches updated]
+    ApplySwap --> RematchCheck{Rematch<br/>Introduced?}
+    RematchCheck -->|Yes| WarnRematch[Show Rematch Warning Badge<br/>on affected match]
+    RematchCheck -->|No| MoreAdjust
+    WarnRematch --> MoreAdjust{More<br/>Adjustments?}
+    MoreAdjust -->|Undo Last Swap| UndoSwap[Revert last swap<br/>from undo stack]
+    UndoSwap --> MoreAdjust
+    MoreAdjust -->|Reset All| Generate
+    MoreAdjust -->|Done| Review
+    
+    Approve -->|Yes| StartTourney[Start Tournament<br/>Pairings Locked]
     
     StartTourney --> Monitor[Monitor Active Matches]
     Monitor --> RecordResult[Record Match Result]
@@ -609,8 +623,13 @@ flowchart TD
     CompleteTourney --> ViewResults[View Final Results]
     
     style Register fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
+    style AdjustPanel fill:#7B1FA2,stroke:#4A148C,stroke-width:2px,color:#fff
+    style DragDrop fill:#7B1FA2,stroke:#4A148C,stroke-width:2px,color:#fff
+    style ApplySwap fill:#7B1FA2,stroke:#4A148C,stroke-width:2px,color:#fff
+    style WarnRematch fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
     style RecordResult fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style CompleteTourney fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+    style StartTourney fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
 ```
 
 ### 6.2 Spectator Workflow
