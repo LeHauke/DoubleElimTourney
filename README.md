@@ -95,7 +95,7 @@ Where these disagree with the core documents, the core documents win. [DEVELOPME
 | Document | Description |
 |---|---|
 | [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) | Flow diagrams: round lifecycle, bracket structure for each size, bye handling, Grand Finals, admin workflow (v3.0, aligned with v2.1) |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | Database design (still PostgreSQL; to be rewritten for SQLite in M2) |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | SQLite database design (v3.0) |
 
 The superseded team-based plan, and the earlier bye-pairing and 128-fighter documents, are kept in [archive/](archive/) for reference.
 

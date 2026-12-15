@@ -193,7 +193,7 @@ Loser's round 1 pairs the first-round losers. After that, every pair of loser's 
 
 ### 3.4 Rounds as played
 
-A round holds every match that is ready once the previous round is finalized. In practice, loser's round `k` is played in round `k + 1`, the Grand Finals comes after the last loser's round, and a reset match (if needed) comes after that. Numbers are matches per round.
+A round holds every match that is ready once the previous round is finalized. In practice, loser's round `k` is played in round `k + 1`, the Grand Finals comes after the last loser's round, and a reset match (if needed) comes after that. Numbers are the most matches a round can hold; walkovers and voids (Section 3.6) reduce the number actually played.
 
 **16 bracket (8 rounds)**
 
@@ -253,6 +253,20 @@ flowchart TD
     style LB fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
     style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
+
+### 3.6 Walkovers and voids in the loser's bracket
+
+Byes exist only in winner's round 1 and produce no loser, so some loser's round 1 slots can never be filled. A loser's bracket match with fewer than two possible participants is settled automatically when its round is generated (REQUIREMENTS FR-4.8, ARCHITECTURE 7.5):
+
+| Feeders that will supply a fighter | Result | Effect |
+|---|---|---|
+| Two | Regular match | Played |
+| One | **Walkover** | The one fighter advances. No bout, no win or loss recorded |
+| None | **Void** | Nobody is placed. Nothing is played |
+
+A match is settled only once every feeder is settled, so a walkover or void can cascade into the next loser's round. Walkovers and voids are shown to the administrator and spectators as passes, are not counted in the matches played, and are not rematch history.
+
+Example, 16 bracket with 13 fighters (3 byes): the three bye matches in winner's round 1 produce no loser. Of the four loser's round 1 matches, those fed by a bye match have fewer than two losers coming, so they become walkovers or voids.
 
 ---
 

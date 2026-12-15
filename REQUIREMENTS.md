@@ -247,6 +247,13 @@ This document outlines the requirements for a web-based double elimination tourn
 - The bracket reset shall be configurable per tournament (on by default)
 - The winner of the final match is the tournament champion
 
+**FR-4.8:** Structural passes in the loser's bracket. A bye in winner's round 1 produces no loser, so some loser's bracket slots can never be filled. The system shall resolve such matches automatically, without a bout and without recording a loss:
+- A loser's bracket match with exactly one participant after all of its feeder matches are settled is a **walkover**: that fighter advances and no loss is recorded
+- A match with no participants is **void**: it produces no advancing fighter, which can make the match it feeds a walkover or void in turn
+- Walkovers and voids are resolved when the round containing them is generated, are shown as passes rather than as played matches, and do not count as matchups for rematch checking
+- Empty slots caused by walkovers and voids do not block finalizing a round (FR-6.9)
+- Walkovers apply only in the loser's bracket; winner's bracket matches after round 1 always have two participants
+
 ### 2.5 Pairing Logic for Subsequent Rounds
 
 **FR-5.1:** The system shall track all previous matchups within the current tournament.
@@ -309,7 +316,7 @@ This document outlines the requirements for a web-based double elimination tourn
 **FR-6.8:** Each new round shall be created in Draft status. When the administrator finalizes the previous round's results (FR-6.15), the system shall generate the next round's pairings as a Draft; it shall not start scoring automatically.
 
 **FR-6.9:** The administrator shall explicitly finalize each round. Finalizing shall:
-- Be rejected while any slot is empty or any fighter appears in more than one match
+- Be rejected while any slot is empty (other than a slot left empty by a walkover or void, FR-4.8) or any fighter appears in more than one match
 - Require the administrator to acknowledge any outstanding rematch or bye warnings
 - Freeze the round's pairings and begin the scoring phase
 - Record who finalized the round and when (NFR-4.3)
@@ -655,6 +662,8 @@ The system shall be considered successful when:
 - Verify the loser's bracket has 6, 8, 10, and 12 rounds respectively, followed by Grand Finals
 - Verify a fighter with one loss can win the loser's bracket and reach Grand Finals
 - Verify a second loss eliminates a fighter at any stage
+- With 13 fighters (3 byes), verify loser's round 1 has only 5 first-round losers, that matches with one participant resolve as walkovers (no loss, no bout), and that matches with none are void
+- Verify walkovers and voids do not appear as played matches and are not flagged as rematches
 
 ### Test Scenario 13: Round Finalization
 - Register 20 tournament fighters, select manual pairing, and build round 1 pairings

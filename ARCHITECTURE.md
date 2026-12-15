@@ -330,17 +330,12 @@ class RealtimeService {
   name: String,
   status: Enum['setup', 'in_progress', 'completed'],
   pairingStrategy: Enum['random', 'precedence', 'challenge', 'manual'],
-  currentRound: Integer,
-  winnersBracketRound: Integer,
-  losersBracketRound: Integer,
+  currentRound: Integer,          // per-bracket round numbers are derived from matches, not stored
   settings: {
-    targetSize: Integer, // 16, 32, 64, or 128 (auto-calculated)
-    bracketSize: Integer, // Actual bracket size used
-    allowRematches: Boolean,
+    bracketSize: Integer (nullable), // 16, 32, 64, or 128; set when pairings are generated, locked when round 1 is finalized
     byeShortageMode: Enum['pairing', 'unfought'], // when bye fighters run out (see 7.2)
-    grandFinalsReset: Boolean, // true: one-loss finalist must win twice
-    visualizationMode: String // 'full', 'focused', 'compact' based on size
-  },
+    grandFinalsReset: Boolean // true: one-loss finalist must win twice
+  }, // the display mode (full, focused, compact) is a UI decision derived from bracketSize
   createdAt: Timestamp,
   startedAt: Timestamp,
   completedAt: Timestamp,
@@ -373,9 +368,11 @@ class RealtimeService {
   id: UUID,
   tournamentId: UUID,
   matchNumber: Integer,
-  round: Integer,
+  round: Integer,                // the round (played together across both brackets) this match belongs to
   bracketType: Enum['winners', 'losers', 'grand_finals'],
-  stage: Enum['initial', 'sweet_16', 'elite_8', 'semi_finals', 'finals', 'grand_finals'], // labels only
+  bracketRound: Integer,         // round number within its own bracket (FR-4.6); grand finals: 1, or 2 for the reset match
+  position: Integer,             // position within that bracket round
+  stage: String (nullable),      // display label only, for example 'Sweet 16', 'Elite 8', 'Round of 64'
   winnerTo: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // set when the bracket graph is generated
   winnerTo2: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // second advancing fighter (bye-pairing only)
   loserTo: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // null in loser's bracket (second loss eliminates)
@@ -384,39 +381,40 @@ class RealtimeService {
   winnerId: UUID (nullable),
   loserId: UUID (nullable),
   status: Enum['pending', 'in_progress', 'completed'],
-  isByeFight: Boolean,           // True for a bout against a bye fighter, or an unfought bye (no bye fighter, auto-completed); the tournament fighter always advances
-  isByePairing: Boolean,         // True when two tournament fighters paired with both advancing
-  byeFighterId: UUID (nullable), // ID of bye fighter (null for bye-pairing)
-  actualOutcome: String (nullable), // Actual fight outcome for reference
+  isByeFight: Boolean,           // True for a bout against a bye fighter, or an unfought bye (no bye fighter, auto-completed); the tournament fighter always advances. False for bye-pairing matches
+  isByePairing: Boolean,         // True when two tournament fighters paired with both advancing (round 1 only)
+  byeFighterId: UUID (nullable), // ID of bye fighter (null for bye-pairing and unfought byes)
+  actualWinnerId: UUID (nullable), // Who actually won a fought bye or bye-pairing bout; for reference only
+  autoResolution: Enum['walkover', 'void'] (nullable), // loser's bracket match resolved without a bout (REQUIREMENTS FR-4.8)
   notes: String (nullable),
   completedAt: Timestamp (nullable),
   createdAt: Timestamp
 }
 ```
 
-### 4.4 Match History Model
+### 4.4 Match History
+Match history is not a stored model. It is a database view over completed matches in completed rounds that were actual bouts between two tournament fighters (fought byes, unfought byes, walkovers, and voids are excluded). See DATABASE_SCHEMA.md.
 ```javascript
 {
-  id: UUID,
   tournamentId: UUID,
-  fighter1Id: UUID,
-  fighter2Id: UUID,
   matchId: UUID,
+  fighterAId: UUID,   // the lower of the two ids
+  fighterBId: UUID,
   round: Integer,
-  bracketType: String,
-  createdAt: Timestamp
+  bracketType: String
 }
 ```
 
 ### 4.5 Round Model
 ```javascript
 {
-  id: UUID,
-  tournamentId: UUID,
+  tournamentId: UUID,             // with round, the key
   round: Integer,                 // matches Match.round; one record per round played together across both brackets
   status: Enum['draft', 'finalized', 'in_progress', 'completed'],
-  finalizedAt: Timestamp (nullable),
-  finalizedBy: UUID (nullable),   // admin identity, also written to the audit log
+  finalizedAt: Timestamp (nullable),         // pairings frozen
+  finalizedBy: String (nullable),            // admin label from the PIN/token session, also written to the audit log
+  resultsFinalizedAt: Timestamp (nullable),  // results locked (FR-6.15)
+  resultsFinalizedBy: String (nullable),
   createdAt: Timestamp
 }
 ```
@@ -428,6 +426,33 @@ draft ──finalize──▶ finalized ──first result recorded──▶ in_
   └────unfinalize───────┘   (only while no result has been recorded)
 ```
 Finalizing round 1 also sets the tournament status to `in_progress` and locks registration, bracket size, and pairing strategy.
+
+### 4.6 Challenge Selection Model
+```javascript
+{
+  id: UUID,
+  tournamentId: UUID,
+  selectingFighterId: UUID,
+  selectedFighterId: UUID,
+  selectionOrder: Integer,        // order in which choices were made
+  enteredByAdmin: Boolean,        // true when the administrator entered it on the fighter's behalf (FR-2.3.5)
+  createdAt: Timestamp
+}
+```
+
+### 4.7 Audit Log Entry
+```javascript
+{
+  id: Integer,                    // auto-increment, append-only
+  tournamentId: UUID (nullable),
+  occurredAt: Timestamp,
+  actor: String,                  // admin label
+  action: String,                 // for example 'fighter.add', 'pairing.swap', 'round.finalize', 'round.finalize_results'
+  entityType: String (nullable),
+  entityId: String (nullable),
+  details: String (nullable)      // JSON text
+}
+```
 
 ---
 
@@ -686,14 +711,14 @@ function recordResult(matchId, winnerId, notes) {
   if (match.isByeFight) {
     updateMatch(matchId, {
       winnerId: tournamentFighterOf(match), loserId: null,
-      actualOutcome: winnerId, notes, status: 'completed'
+      actualWinnerId: winnerId, notes, status: 'completed'
     });
     return;
   }
 
   // Bye-pairing: both fighters advance; the actual outcome is kept for reference
   if (match.isByePairing) {
-    updateMatch(matchId, { winnerId, loserId: null, notes, status: 'completed' });
+    updateMatch(matchId, { winnerId, actualWinnerId: winnerId, loserId: null, notes, status: 'completed' });
     return;
   }
 
@@ -720,7 +745,7 @@ function finalizeRoundResults(tournamentId, roundNumber) {
     if (isFinalRound(tournamentId, roundNumber)) {
       completeTournament(tournamentId);
     } else {
-      generateNextRoundDraft(tournamentId);          // Draft; scoring never starts automatically
+      generateNextRoundDraft(tournamentId);          // Draft; also resolves structural passes (below)
     }
   });
 }
@@ -743,6 +768,38 @@ function applyProgression(match) {
   }                                                  // fighter wins (if enabled)
 }
 ```
+
+### 7.5 Structural Passes in the Loser's Bracket
+
+A bye in winner's round 1 produces no loser, so the loser's bracket slot it feeds is never filled (REQUIREMENTS FR-4.8). The bracket graph is built with every `loserTo` pointer in place; whether a slot will ever be filled is decided later, from the feeder matches.
+
+```javascript
+// Called while generating a round's Draft, after the previous round's results were applied.
+function resolveStructuralPasses(tournamentId, roundNumber) {
+  const matches = getRoundMatches(tournamentId, roundNumber)
+    .filter(m => m.bracketType === 'losers');
+
+  for (const match of matches) {                     // a pass resolved now is settled input for later rounds
+    const feeders = getFeeders(match);               // matches whose winnerTo, winnerTo2, or loserTo point at this match
+    if (feeders.some(f => f.status !== 'completed')) continue;   // an input is still unknown
+
+    const fighters = [match.fighter1Id, match.fighter2Id].filter(Boolean);
+    if (fighters.length === 2) continue;             // a real match
+
+    if (fighters.length === 1) {
+      updateMatch(match.id, {
+        autoResolution: 'walkover', winnerId: fighters[0], loserId: null, status: 'completed'
+      });
+      fillSlot(match.winnerTo, fighters[0]);         // advances with no bout and no loss
+    } else {
+      updateMatch(match.id, { autoResolution: 'void', winnerId: null, loserId: null, status: 'completed' });
+      // nothing is passed on; the match it feeds is settled by the same rule
+    }
+  }
+}
+```
+
+Walkovers and voids are created already completed, so they never block finalizing a round or finalizing results. They are excluded from match history (they are not bouts) and are drawn as passes in the bracket view. Winner's bracket matches after round 1 always have two participants, so this applies to the loser's bracket only.
 
 ---
 

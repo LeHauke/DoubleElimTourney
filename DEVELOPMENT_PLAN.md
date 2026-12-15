@@ -109,7 +109,7 @@ M5  Local deployment and   ██████
 
 **Goal:** the engine behind an API with durable storage.
 
-- [ ] SQLite schema for tournaments, fighters, matches, rounds, match history, and audit log (rewrite of [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md); business rules stay in the engine, not in database triggers)
+- [ ] Implement the SQLite schema in [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) as the first migration (`0001_init.sql`); business rules stay in the engine, not in database triggers
 - [ ] Endpoints per ARCHITECTURE Section 5, including pairing swap/assign, round finalize/unfinalize, and finalize-results
 - [ ] Each recorded result committed before it is acknowledged (NFR-3.2); finalize-results runs in a single transaction
 - [ ] Admin authentication with a per-tournament PIN or token; spectators read-only (NFR-4.x)
@@ -227,18 +227,14 @@ Development is the only significant cost. There are no hosting fees for the prim
 3. **Bye shortage mode:** when bye fighters run out, the default is bye-pairing, with an unfought pass as the alternative. Confirm the default.
 4. **Grand Finals reset:** on by default. Confirm.
 5. **Stack:** SQLite and SSE are recommendations. Confirm or substitute before M2.
+6. **Walkovers and voids (FR-4.8):** a loser's bracket match with one possible participant is a walkover, and with none is void. This is needed because byes produce no loser. Confirm the rule.
+7. **Definition of a round (FR-6.7):** a round is every match whose participants are known once the previous round is finalized (loser's round `k` is played in round `k + 1`), giving 8, 10, 12 and 14 rounds for the 16, 32, 64 and 128 brackets. Confirm this matches how Crown tournaments are run.
 
 ---
 
 ## 8. Documents to align
 
-One design document still predates the v2.1 decisions:
-
-| Document | Needs updating | Align during |
-|---|---|---|
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | PostgreSQL and triggers → SQLite, rules in the engine; add rounds table, `winnerTo`/`winnerTo2`/`loserTo`, `isByePairing`, audit log | M2 |
-
-[TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) was rewritten (v3.0) to match v2.1. The earlier bye-pairing and 128-fighter documents were reviewed, their valid content merged into REQUIREMENTS and ARCHITECTURE, and the files moved to [archive/](archive/).
+All design documents now match the v2.1 requirements. [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) (v3.0) and [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) (v3.0) were rewritten, and the earlier bye-pairing and 128-fighter documents were reviewed, their valid content merged into REQUIREMENTS and ARCHITECTURE, and the files moved to [archive/](archive/).
 
 ---
 
