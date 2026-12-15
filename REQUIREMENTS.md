@@ -1,10 +1,10 @@
 # SCA Heavy Combat Double Elimination Tournament System
 ## Requirements Document
 
-**Version:** 2.0
-**Date:** 2026-02-23
-**Project Type:** Web Application with Real-time Updates
-**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing
+**Version:** 2.1
+**Date:** 2026-12-15
+**Project Type:** Locally hosted web application (laptop server) with real-time updates
+**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 adds manual (Crown's choice) pairing, clarified bye rules, corrected loser's bracket round counts, and local deployment
 
 ---
 
@@ -12,7 +12,7 @@
 
 This document outlines the requirements for a web-based double elimination tournament management system designed specifically for SCA (Society for Creative Anachronism) heavy combat tournaments. The system will manage fighter registration, bracket generation with multiple pairing strategies, real-time match scoring, and complete double elimination bracket progression.
 
-**Enhanced Capability:** The system supports tournaments from 2 to 128 fighters with automatic bracket sizing (16, 32, 64, or 128 fighter brackets), providing flexibility for events of all sizes from local competitions to major championships.
+**Enhanced Capability:** The system supports tournaments from 8 to 128 fighters with automatic bracket sizing (16, 32, 64, or 128 fighter brackets), providing flexibility for events of all sizes from local competitions to major championships.
 
 ---
 
@@ -41,10 +41,10 @@ This document outlines the requirements for a web-based double elimination tourn
 - Provide combat experience for tournament fighters
 - Are not counted toward the Sweet 16 progression
 
-**FR-1.5:** The system shall support registration of 2 to 128 tournament fighters.
+**FR-1.5:** The system shall support registration of 8 to 128 tournament fighters. The minimum bracket is 16 fighters; 8 tournament fighters is the smallest field for which no first-round match can be bye-versus-bye. Smaller fields should use a different tournament format, which is out of scope.
 
 **FR-1.5.1:** The system shall automatically determine the optimal bracket size based on fighter count:
-- 2-16 fighters → 16-fighter bracket
+- 8-16 fighters → 16-fighter bracket
 - 17-32 fighters → 32-fighter bracket
 - 33-64 fighters → 64-fighter bracket
 - 65-128 fighters → 128-fighter bracket
@@ -53,11 +53,11 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **FR-1.7:** The system shall display a list of all registered fighters with their details, clearly indicating fighter type.
 
-**FR-1.8:** The system shall allow editing and removal of fighter registrations before tournament start.
+**FR-1.8:** The system shall allow editing and removal of fighter registrations until round 1 is finalized.
 
 ### 2.2 Initial Round Pairing Strategies
 
-**FR-2.1:** The system shall support three distinct pairing methods for the initial round:
+**FR-2.1:** The system shall support four distinct pairing methods for the initial round (random, precedence-based, challenge-in, and manual):
 
 #### 2.2.1 Random Pairing
 - **FR-2.1.1:** Fighters shall be randomly paired for the first round
@@ -70,15 +70,15 @@ This document outlines the requirements for a web-based double elimination tourn
 - **FR-2.2.3:** The system shall allow administrators to manually adjust seeding order
 - **FR-2.2.4:** Unseeded fighters shall be treated as lowest precedence
 
-#### 2.2.3 Challenge-Based Pairing
-- **FR-2.3.1:** Fighters shall be able to select their opponents for the first round
-- **FR-2.3.2:** The system shall track which fighters have been challenged
-- **FR-2.3.3:** The system shall prevent duplicate challenges (one fighter challenging multiple opponents)
-- **FR-2.3.4:** Unchallenged fighters shall be paired randomly or by precedence
-- **FR-2.3.5:** The system shall provide a challenge selection interface for fighters or administrators
+#### 2.2.3 Challenge-In Pairing
+- **FR-2.3.1:** Fighters shall select their opponents for the first round in order of precedence, starting with the lowest-precedence fighter, each choosing from the top half of the precedence order (SCA Crown Tournament practice; exact selection pool to be confirmed with the Crown's rules)
+- **FR-2.3.2:** The system shall show whose turn it is to choose and track which fighters have already been selected
+- **FR-2.3.3:** The system shall prevent a fighter from being selected more than once, and prevent a fighter who has been selected from choosing
+- **FR-2.3.4:** Fighters left unpaired after selection (for example when bye fighters are involved) shall be paired randomly or by precedence
+- **FR-2.3.5:** The administrator shall be able to enter the selections on the fighters' behalf through the challenge selection interface
 
 #### 2.2.4 Pairing Adjustment (Drag-and-Drop)
-- **FR-2.4.1:** After any initial bracket is generated (and before the tournament is started), the system shall display the generated pairings in an editable pairing list.
+- **FR-2.4.1:** After any initial bracket is generated (and before the round is finalized), the system shall display the generated pairings in an editable pairing list.
 - **FR-2.4.2:** Administrators shall be able to manually adjust any pairing by dragging a fighter card from one match slot and dropping it onto a fighter card in a different match slot, swapping the two fighters' positions.
 - **FR-2.4.3:** A valid drop target is any match slot that is not already occupied by the same fighter being dragged.
 - **FR-2.4.4:** Swapping shall update both affected pairings atomically — no fighter shall appear in two pairings or in zero pairings after a swap.
@@ -87,36 +87,46 @@ This document outlines the requirements for a web-based double elimination tourn
 - **FR-2.4.7:** Bye-type slots (matches involving a designated bye fighter) shall be valid drop targets, allowing an administrator to redirect which tournament fighter receives a bye fight.
 - **FR-2.4.8:** The adjustment interface shall provide an Undo (single-level) action to revert the most recent swap.
 - **FR-2.4.9:** The adjustment interface shall provide a "Reset to Generated" action to restore the original algorithmically-generated pairing.
-- **FR-2.4.10:** Pairing adjustments shall not be possible once the tournament has been started (i.e., once any match result has been recorded).
+- **FR-2.4.10:** Pairing adjustments shall be possible for any round only while the round is in Draft status. Once a round is finalized, its pairings are frozen; a finalized round with no results recorded may be un-finalized (FR-6.10).
 - **FR-2.4.11:** The interface shall provide keyboard-accessible alternatives to drag-and-drop for accessibility compliance (e.g., select fighter → select swap target via button or keyboard shortcut).
+- **FR-2.4.12:** Drag-and-drop shall work on touch devices (tablets) as well as with a mouse.
 
-**FR-2.4:** The administrator shall select one pairing method before generating the initial bracket, and may manually adjust the generated pairings before starting the tournament.
+**FR-2.4:** The administrator shall select one pairing method before generating the initial bracket, and may manually adjust the generated pairings until the round is finalized (FR-6.7 to FR-6.10).
+
+#### 2.2.5 Manual Pairing (Crown's Choice)
+- **FR-2.5.1:** The administrator shall be able to build the first-round pairings entirely by hand, either from an empty bracket or by starting from any generated pairing.
+- **FR-2.5.2:** Fighters not yet assigned shall appear in an "Unassigned" list; the administrator drags fighters from this list into match slots (and between slots, per FR-2.4).
+- **FR-2.5.3:** The system shall not allow the round to be finalized (FR-6.9) until every fighter occupies exactly one slot and all bye slots are filled.
+- **FR-2.5.4:** Rematches, bye placements, and precedence mismatches shall be flagged as warnings but shall not be blocked.
+- **FR-2.5.5:** Manual pairing shall use the same interface, validation, undo, and keyboard-accessible alternatives as pairing adjustment (FR-2.4.x).
+
 
 ### 2.3 Bye System and Bracket Balancing
 
 **FR-3.1:** The system shall automatically calculate the number of bye fights needed to reach the target bracket size (16, 32, 64, or 128 fighters).
 
 **FR-3.1.1:** Bracket size determination:
-- For 2-16 fighters: Target = 16 (requires 0-14 byes)
+- For 8-16 fighters: Target = 16 (requires 0-8 byes)
 - For 17-32 fighters: Target = 32 (requires 0-15 byes)
 - For 33-64 fighters: Target = 64 (requires 0-31 byes)
 - For 65-128 fighters: Target = 128 (requires 0-63 byes)
 
-**FR-3.2:** Bye fights are actual matches against designated bye fighters who do not progress through the tournament.
+**FR-3.2:** A bye is always a pass for the tournament fighter. The fighter advances without a loss regardless of whether a bout is fought or what its outcome is.
 
 **FR-3.3:** The bye fighter system shall work as follows:
-- Bye fighters are designated opponents who participate in matches but do not advance
-- Tournament fighters paired with bye fighters automatically win, regardless of actual fight outcome
-- Bye fighters provide combat experience but do not affect bracket progression
+- A fought bye is an actual bout against a designated bye fighter, held in the scheduled round so that the tournament fighter has no extra recovery time compared with other entrants
+- The tournament fighter always advances from a fought bye, whatever the bout outcome; the outcome is recorded for reference only
+- Bye fighters never advance and do not affect bracket progression
+- An unfought bye (a plain pass with no bout) shall also be supported, for use when no bye fighter is available and the administrator elects not to use bye-pairing
 - The system shall track which fighters are designated as "bye fighters"
 
 **FR-3.4:** The bye distribution algorithm shall:
 - Calculate bye fights needed: target_size - (number of tournament fighters)
-- Distribute bye fights across multiple rounds as needed for large tournaments
+- Place all byes in round 1 (see FR-3.6)
 - For precedence-based pairing, assign bye fights to highest-seeded tournament fighters
-- For random/challenge pairing, distribute bye fights randomly or to specific tournament fighters
+- For random pairing, distribute bye fights randomly
+- For challenge-in and manual pairing, byes go to the fighters left unpaired after selection or assigned by the administrator
 - Support up to 128 starting fighters (requiring 0-63 bye fights for 128 bracket)
-- Efficiently distribute large numbers of byes across early rounds
 
 **FR-3.5:** When there are insufficient designated bye fighters, the system shall support bye-pairing:
 - Detect when the number of available bye fighters is less than the number of byes needed
@@ -125,14 +135,21 @@ This document outlines the requirements for a web-based double elimination tourn
 - Both fighters shall advance to the next round regardless of the match outcome
 - Both fighters shall receive a win in their statistics
 - The actual match outcome shall be recorded for reference purposes
-- Bye-pairing matches shall be clearly marked and distinguished from regular matches
+- Bye-pairing matches shall be clearly marked and distinguished from regular matches (for example "Bye pairing - both advance")
+- Each bye-pairing match consumes two bye recipients, so the number of bye-pairing matches is the number of recipients without a bye fighter divided by two, rounded down. If one recipient is left over, that fighter receives an unfought bye
+- Bye-pairing matches occur only in round 1 and only between two tournament fighters
 
-**FR-3.6:** Bye fights may span multiple rounds:
-- If many bye fights are needed, they may extend into multiple early rounds
-- The system shall manage bye fight distribution across rounds to reach the target bracket size
-- Tournament fighters advance automatically from bye fights
-- Bye-pairing matches follow the same round distribution rules
-- For large tournaments (64-128 fighters), byes may be distributed across 2-3 initial rounds
+**FR-3.5.1:** When bye fighters are insufficient, the system shall warn the administrator before the round 1 pairings are finalized. The warning shall show the byes needed, the bye fighters available, and the number of bye-pairing matches (or unfought byes) that will result, and offer these choices:
+- Register more bye fighters (recommended)
+- Proceed with bye-pairing (default; see `byeShortageMode`)
+- Use unfought byes instead
+- Cancel
+
+**FR-3.6:** All byes occur in round 1 of the padded bracket:
+- With at least 8 tournament fighters, the number of byes never exceeds the number of round 1 matches, so every round 1 match has at most one bye slot and no match is bye-versus-bye
+- Tournament fighters advance from bye fights with no loss recorded
+- Bye-pairing matches follow the same rule
+- (Earlier drafts spread byes across 2-3 initial rounds for large tournaments; this is unnecessary and has been removed)
 
 **FR-3.7:** The system shall ensure the correct number of tournament fighters reach the main bracket rounds based on bracket size.
 
@@ -188,25 +205,31 @@ This document outlines the requirements for a web-based double elimination tourn
 - Round 6: Semi-Finals - 4 fighters compete (2 matches)
 - Round 7: Finals - 2 fighters compete (1 match)
 
-**Note:** Initial rounds may include bye fights to reach the target bracket size. Byes are distributed in early rounds before the main bracket progression begins.
+**Note:** All byes occur in round 1 of the padded bracket (FR-3.6).
 
 **FR-4.3:** Winner's Bracket Rules:
 - Winners advance to the next round in the winner's bracket
 - Losers drop to the loser's bracket at the appropriate stage
 
-**FR-4.4:** Loser's Bracket Structure varies by bracket size:
+**FR-4.4:** Loser's Bracket Structure varies by bracket size. The loser's bracket has 2 × (n − 1) rounds, where n is the number of winner's bracket rounds; the Grand Finals follows it:
 
-**16-Fighter Bracket:** 7 loser's bracket rounds
-**32-Fighter Bracket:** 9 loser's bracket rounds
-**64-Fighter Bracket:** 11 loser's bracket rounds
-**128-Fighter Bracket:** 13 loser's bracket rounds
+**16-Fighter Bracket:** 6 loser's bracket rounds
+**32-Fighter Bracket:** 8 loser's bracket rounds
+**64-Fighter Bracket:** 10 loser's bracket rounds
+**128-Fighter Bracket:** 12 loser's bracket rounds
+
+(Earlier drafts listed 7, 9, 11, and 13 rounds; those figures included the Grand Finals.)
 
 **Loser's Bracket Rules:**
 - Winners advance to the next round in the loser's bracket
 - Losers are eliminated from the tournament (second loss)
 - The loser's bracket runs parallel to the winner's bracket
 - Losers from winner's bracket enter loser's bracket at corresponding stages
-- Loser's bracket has approximately 2n-1 rounds where n is the number of winner's bracket rounds
+- The loser's bracket alternates between two kinds of round:
+  - Consolidation rounds, where surviving loser's bracket fighters play each other (the first round is an exception: it pairs the first-round losers from the winner's bracket against each other)
+  - Drop-in rounds, where loser's bracket survivors play fighters who have just lost in the winner's bracket
+- Example (16-fighter bracket, 6 loser's rounds): round 1 has 4 matches (8 first-round losers), round 2 has 4 (4 survivors vs 4 winner's round 2 losers), round 3 has 2, round 4 has 2 (vs the 2 semi-final losers), round 5 has 1, and round 6 has 1 (vs the winner's bracket finals loser)
+- Stage names (Sweet 16, Elite 8, Semi-Finals, Finals) are labels only and do not affect bracket structure
 
 **FR-4.5:** Semi-Finals Stage Complexity:
 - At the semi-finals stage, matches may include:
@@ -219,7 +242,9 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **FR-4.7:** Grand Finals:
 - The winner's bracket champion faces the loser's bracket champion
-- If the loser's bracket champion wins, a second grand final match is required (bracket reset)
+- A fighter with one loss may win the loser's bracket and reach the Grand Finals; fighters are eliminated only on their second loss
+- If the loser's bracket champion wins, a second grand final match is required (bracket reset), so the one-loss finalist must win twice and the undefeated finalist once
+- The bracket reset shall be configurable per tournament (on by default)
 - The winner of the final match is the tournament champion
 
 ### 2.5 Pairing Logic for Subsequent Rounds
@@ -238,6 +263,12 @@ This document outlines the requirements for a web-based double elimination tourn
 **FR-5.4:** For loser's bracket subsequent rounds:
 - Alternate between receiving new losers from winner's bracket and advancing existing loser's bracket fighters
 - Maintain proper bracket flow to ensure correct number of rounds
+
+**FR-5.4.1:** Loser's bracket drop-down placement:
+- Fighters dropping from the winner's bracket shall be placed into loser's bracket slots using a per-round rotation or reversal of order, so that a dropped fighter is not placed against a fighter they already faced in the winner's bracket where an alternative exists.
+- Where a rematch cannot be avoided, the system shall flag it (FR-5.5) rather than block it.
+- Rematch avoidance shall never move a fighter out of their fixed winner's bracket position.
+
 
 **FR-5.5:** The system shall provide visual indication when a rematch is unavoidable.
 
@@ -265,7 +296,40 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **FR-6.5:** The system shall prevent advancing to the next round until all current round matches are completed.
 
-**FR-6.6:** The system shall allow editing of match results before the next round begins.
+**FR-6.6:** The system shall allow editing of match results only until the round's results are finalized (FR-6.15). Once results are finalized they are locked and the system shall not provide a way to reopen or correct them, because a correction could change every pairing below that point in the bracket.
+
+#### 2.6.1 Round Lifecycle and Finalization
+
+**FR-6.7:** Every round shall have one of the statuses below. A round is the set of matches played together across both brackets: every match whose participants are all known once the previous round's results are finalized (round 1 is winner's round 1; for a 16 bracket, round 2 is winner's round 2 plus loser's round 1, and so on; see TOURNAMENT_FLOW Section 3.4).
+- **Draft:** pairings are generated or built by hand and can be adjusted; no results may be recorded
+- **Finalized:** pairings are frozen and the scoring phase of the round begins; results may be entered
+- **In progress ("open"):** at least one result has been recorded
+- **Completed:** every match in the round has a result and the administrator has finalized the results; results are locked (FR-6.15)
+
+**FR-6.8:** Each new round shall be created in Draft status. When the administrator finalizes the previous round's results (FR-6.15), the system shall generate the next round's pairings as a Draft; it shall not start scoring automatically.
+
+**FR-6.9:** The administrator shall explicitly finalize each round. Finalizing shall:
+- Be rejected while any slot is empty or any fighter appears in more than one match
+- Require the administrator to acknowledge any outstanding rematch or bye warnings
+- Freeze the round's pairings and begin the scoring phase
+- Record who finalized the round and when (NFR-4.3)
+
+**FR-6.10:** Finalizing a round shall not by itself open it; a round becomes In Progress only when its first result is recorded. Until then, the administrator may un-finalize the round to return it to Draft and adjust pairings again. Once the first result is recorded, the round's pairings shall not be changed (corrections to results follow FR-6.6).
+
+**FR-6.11:** The system shall reject result entry for any match in a round that is not finalized.
+
+**FR-6.12:** Finalizing round 1 shall start the tournament: fighter registration, bracket size, and pairing strategy become locked.
+
+**FR-6.13:** Draft rounds shall be hidden from spectators; a round's pairings become visible to spectators when it is finalized.
+
+**FR-6.14:** In Draft rounds after round 1, the administrator may adjust pairings with the drag-and-drop interface (FR-2.4) by swapping fighters within the same round and the same bracket (winner's or loser's). Rematches shall be flagged but not blocked. Bye placement can only be changed in round 1.
+
+**FR-6.15:** The administrator shall explicitly finalize each round's results before the next round starts:
+- The action shall be available only when every match in the round has a result
+- The system shall ask for confirmation and state that results cannot be changed afterwards
+- Until results are finalized, recorded results are provisional: they can be corrected, and advancement, losses, and eliminations are not applied to later rounds
+- Finalizing results shall, in one transaction, lock the round's results, apply advancement, drops to the loser's bracket, and eliminations, and generate the next round as a Draft (or complete the tournament after the Grand Finals)
+- The system shall record who finalized the results and when (NFR-4.3)
 
 ### 2.7 Real-time Updates
 
@@ -273,7 +337,7 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **FR-7.2:** Multiple users viewing the bracket shall see synchronized updates.
 
-**FR-7.3:** The system shall display current match status (pending, in progress, completed).
+**FR-7.3:** The system shall display current match status (pending, in progress, completed) and current round status (draft, finalized, in progress, completed). Spectators shall see a round's pairings only once the round is finalized (FR-6.13).
 
 **FR-7.4:** Real-time updates shall include:
 - Match results
@@ -330,7 +394,7 @@ This document outlines the requirements for a web-based double elimination tourn
 **NFR-1.1:** The system shall generate initial brackets for up to 128 fighters within 2 seconds.
 
 **NFR-1.2:** Bracket generation performance targets:
-- 2-16 fighters: < 0.5 seconds
+- 8-16 fighters: < 0.5 seconds
 - 17-32 fighters: < 1 second
 - 33-64 fighters: < 1.5 seconds
 - 65-128 fighters: < 2 seconds
@@ -352,7 +416,7 @@ This document outlines the requirements for a web-based double elimination tourn
 - Medium brackets: < 3 seconds
 - Large brackets: < 4 seconds
 
-**NFR-1.6:** The system shall use caching strategies to optimize performance for large brackets.
+**NFR-1.6:** Caching shall be added only where measurement shows a need; the target deployment is a single local server (see C-7).
 
 **NFR-1.7:** The system shall implement virtual scrolling for match lists exceeding 50 items.
 
@@ -370,7 +434,7 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **NFR-3.1:** The system shall maintain data integrity throughout the tournament.
 
-**NFR-3.2:** The system shall prevent data loss in case of network interruption.
+**NFR-3.2:** The system shall prevent data loss in case of network interruption or server restart: every recorded result shall be persisted to local storage before it is acknowledged, and clients shall reconnect and resynchronize automatically.
 
 **NFR-3.3:** The system shall validate all user inputs to prevent invalid tournament states.
 
@@ -424,10 +488,7 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **C-6:** Maximum tournament size is limited to 128 fighters to ensure optimal performance and usability.
 
-**C-7:** Browser memory requirements increase with tournament size:
-- Small tournaments (≤32): Standard browser memory
-- Medium tournaments (33-64): 2GB+ recommended
-- Large tournaments (65-128): 4GB+ recommended
+**C-7:** The primary deployment is a single local laptop (or similar device) acting as the server for the admin device and spectator devices on a local network or hotspot. No external services (cloud database, cache, message broker) shall be required to run a tournament.
 
 ---
 
@@ -435,7 +496,7 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **A-1:** Administrators have basic computer literacy and web browser access.
 
-**A-2:** Internet connectivity is available during tournament operation.
+**A-2:** The system runs on a local laptop (or similar device) that serves other devices over a local network or hotspot. Internet connectivity is optional and shall not be required during tournament operation.
 
 **A-3:** Match results are entered manually by administrators.
 
@@ -467,7 +528,7 @@ This document outlines the requirements for a web-based double elimination tourn
 
 The system shall be considered successful when:
 
-1. Administrators can register fighters and generate brackets using all three pairing methods
+1. Administrators can register fighters and generate brackets using all four pairing methods (random, precedence, challenge-in, manual) and adjust them by drag-and-drop
 2. The double elimination bracket correctly manages winner's and loser's brackets
 3. Byes are properly distributed to reach power-of-2 bracket sizes
 4. The system prevents unnecessary rematches until final rounds
@@ -525,9 +586,11 @@ The system shall be considered successful when:
 - Register 13 tournament fighters
 - Register only 1 bye fighter (need 3 byes total)
 - Select random pairing
-- Verify system detects shortage: 2 bye-pairing matches needed
-- Verify 2 bye-pairing matches are created between tournament fighters
+- Verify system detects shortage: 2 bye recipients have no bye fighter, and shows the warning from FR-3.5.1
+- Verify 1 bye-pairing match is created between those 2 tournament fighters
 - Verify 1 regular bye fight is created with the available bye fighter
+- Verify round 1 has 7 matches (1 bye fight, 1 bye-pairing, 5 regular) and produces 8 advancing fighters
+- Repeat with 14 tournament fighters and 0 bye fighters: verify 1 bye-pairing match; with 13 and 0: verify 1 bye-pairing match plus 1 unfought bye; with 15 and 0: verify 1 unfought bye and no bye-pairing match
 - Record results for bye-pairing matches
 - Verify both fighters in each bye-pairing match receive wins
 - Verify both fighters in each bye-pairing match advance to next round
@@ -539,7 +602,7 @@ The system shall be considered successful when:
 - Register sufficient bye fighters or use bye-pairing
 - Select precedence pairing
 - Verify 45 byes are assigned (to reach 128-fighter bracket)
-- Verify bracket generates with 7 winner's rounds and 13 loser's rounds
+- Verify bracket generates with 7 winner's rounds and 12 loser's rounds (followed by Grand Finals)
 - Verify performance meets requirements (< 2 second generation)
 - Verify UI renders correctly with compact view and minimap
 - Record match results across multiple rounds
@@ -571,6 +634,38 @@ The system shall be considered successful when:
 - Verify correct handling of loser's bracket matches at same stage
 - Verify proper interaction between brackets
 - Complete to grand finals
+
+### Test Scenario 10: Manual (Crown's Choice) Pairing
+- Register 20 tournament fighters
+- Select manual pairing
+- Verify the admin can drag fighters from an unassigned list into first-round match slots
+- Verify the bracket cannot be confirmed until every fighter is assigned exactly once
+- Verify rematches and bye placements are flagged but not blocked
+- Verify drag-and-drop swaps, Undo, and Reset work, and that keyboard-only operation is possible
+
+### Test Scenario 11: Fought Bye Is Always a Pass
+- Register 13 tournament fighters and 3 bye fighters
+- Verify all 3 byes occur in round 1 and no match has two byes
+- Record a result where the bye fighter "wins" a fought bye
+- Verify the tournament fighter still advances with no loss recorded
+- Verify the bye fighter is never advanced and the actual outcome is stored for reference
+
+### Test Scenario 12: Loser's Bracket Structure
+- Generate brackets for 16, 32, 64, and 128 fighters
+- Verify the loser's bracket has 6, 8, 10, and 12 rounds respectively, followed by Grand Finals
+- Verify a fighter with one loss can win the loser's bracket and reach Grand Finals
+- Verify a second loss eliminates a fighter at any stage
+
+### Test Scenario 13: Round Finalization
+- Register 20 tournament fighters, select manual pairing, and build round 1 pairings
+- Verify the round is Draft and result entry is rejected
+- Verify Finalize is rejected while any slot is empty or a fighter appears twice
+- Finalize the round; verify pairings can no longer be dragged or swapped, and spectators now see the pairings
+- Verify the round is not "in progress" until the first result is recorded, and that Un-finalize returns it to Draft with pairings editable
+- Record the first result; verify the round becomes In Progress and Un-finalize is no longer available
+- Complete all matches; verify Finalize Results is enabled only when every match has a result, and that results can be corrected until then without changing any later round
+- Finalize results and confirm the warning; verify results are locked, advancement and eliminations are applied, and the next round is generated as a Draft that is not visible to spectators
+- Swap two fighters within the same bracket in the new Draft round, verify a rematch warning appears when applicable, then finalize it
 
 ---
 
