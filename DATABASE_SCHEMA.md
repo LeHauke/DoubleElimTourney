@@ -1,10 +1,10 @@
 # SCA Heavy Combat Tournament System
 ## Database Schema Design
 
-**Version:** 3.0
+**Version:** 3.1
 **Date:** 2026-12-15
 **Database:** SQLite 3.45 or later (single local file, WAL mode)
-**Aligned with:** [REQUIREMENTS.md](REQUIREMENTS.md) v2.1 and [ARCHITECTURE.md](ARCHITECTURE.md) v2.1
+**Aligned with:** [REQUIREMENTS.md](REQUIREMENTS.md) v2.2 and [ARCHITECTURE.md](ARCHITECTURE.md) v2.2
 
 This replaces the earlier PostgreSQL design. The main changes:
 
@@ -15,6 +15,7 @@ This replaces the earlier PostgreSQL design. The main changes:
 - Bye handling follows REQUIREMENTS FR-3: a bye is always a pass, all byes are in round 1, and bye-pairing matches advance both fighters.
 - Walkover and void matches in the loser's bracket (FR-4.8).
 - New `challenge_selections` and `audit_log` tables. `match_history` is now a view.
+- v3.1: qualifying pools for fields of more than 128 (`qualifying_pools`, `pool_members`, `pool_bouts`, and new `tournaments` and `fighters` columns and values).
 - Tournament settings are real columns instead of a JSON blob.
 
 ---
@@ -27,6 +28,10 @@ erDiagram
     tournaments ||--o{ rounds : has
     tournaments ||--o{ matches : has
     tournaments ||--o{ challenge_selections : has
+    tournaments ||--o{ qualifying_pools : has
+    qualifying_pools ||--o{ pool_members : contains
+    qualifying_pools ||--o{ pool_bouts : schedules
+    fighters ||--o| pool_members : "is in one pool"
     tournaments ||--o{ audit_log : records
     rounds ||--o{ matches : "groups (by round number)"
     fighters ||--o{ matches : "fills slots"
@@ -39,6 +44,9 @@ erDiagram
 | `tournaments` | One tournament, its options, and its state |
 | `fighters` | Tournament fighters and bye fighters |
 | `challenge_selections` | Opponent choices for challenge-in pairing |
+| `qualifying_pools` | Qualifying round robin pools, used only for fields of more than 128 |
+| `pool_members` | Which fighter is in which pool, their final rank, and whether they advanced |
+| `pool_bouts` | Round robin and tiebreak bouts within pools (separate from `matches`) |
 | `rounds` | Round status and finalization record |
 | `matches` | Every match in the bracket, including empty future ones |
 | `match_history` (view) | Completed bouts between two tournament fighters, for rematch checks |
@@ -86,6 +94,14 @@ CREATE TABLE tournaments (
 
     -- Options (REQUIREMENTS FR-1.5.1, FR-3.5.1, FR-4.7)
     bracket_size      INTEGER CHECK (bracket_size IN (16, 32, 64, 128)),   -- set when pairings are generated; locked when round 1 is finalized
+
+    -- Qualifying pools for fields of more than 128 (REQUIREMENTS FR-10.x)
+    max_field_size    INTEGER NOT NULL DEFAULT 256 CHECK (max_field_size BETWEEN 128 AND 384),
+    pool_stage_status TEXT NOT NULL DEFAULT 'none'
+                      CHECK (pool_stage_status IN ('none', 'draft', 'in_progress', 'completed')),
+                      -- none = not needed or not yet generated; draft = pools can be edited;
+                      -- in_progress = pools finalized, results being recorded; completed = pool results finalized
+
     bye_shortage_mode TEXT NOT NULL DEFAULT 'pairing'
                       CHECK (bye_shortage_mode IN ('pairing', 'unfought')),
     grand_finals_reset INTEGER NOT NULL DEFAULT 1 CHECK (grand_finals_reset IN (0, 1)),
@@ -128,7 +144,7 @@ CREATE TABLE fighters (
     notes          TEXT,
 
     status         TEXT NOT NULL DEFAULT 'active'
-                   CHECK (status IN ('active', 'eliminated', 'champion', 'bye')),
+                   CHECK (status IN ('active', 'eliminated', 'eliminated_in_qualifying', 'champion', 'bye')),
     current_bracket TEXT NOT NULL DEFAULT 'winners'
                    CHECK (current_bracket IN ('winners', 'losers', 'eliminated', 'none')),
 
@@ -144,6 +160,7 @@ CREATE TABLE fighters (
         (fighter_type = 'bye'        AND status = 'bye'        AND current_bracket = 'none' AND losses = 0) OR
         (fighter_type = 'tournament' AND status = 'active'     AND current_bracket IN ('winners', 'losers')) OR
         (fighter_type = 'tournament' AND status = 'eliminated' AND current_bracket = 'eliminated' AND losses = 2) OR
+        (fighter_type = 'tournament' AND status = 'eliminated_in_qualifying' AND current_bracket = 'eliminated' AND wins = 0 AND losses = 0) OR
         (fighter_type = 'tournament' AND status = 'champion'   AND current_bracket IN ('winners', 'losers'))
     )
 );
@@ -153,7 +170,7 @@ CREATE INDEX idx_fighters_tournament_type ON fighters (tournament_id, fighter_ty
 
 `fighter_number` is assigned by the application inside the registration transaction (`MAX(fighter_number) + 1` for the tournament).
 
-`wins` and `losses` are changed only when a round's results are finalized (FR-6.15), together with advancement and eliminations, never while results are provisional.
+`wins` and `losses` are changed only when a round's results are finalized (FR-6.15), together with advancement and eliminations, never while results are provisional. Qualifying pool bouts never change them (FR-10.8); a fighter cut in the pools has status `eliminated_in_qualifying` and zero wins and losses.
 
 ### 2.3 challenge_selections
 
@@ -392,7 +409,57 @@ CREATE TABLE audit_log (
 CREATE INDEX idx_audit_tournament_time ON audit_log (tournament_id, occurred_at);
 ```
 
-Actions that must be logged include fighter changes, pairing swaps and assignments, round finalize and un-finalize, each recorded result and correction, and finalize results (with who and when, FR-6.9 and FR-6.15). The undo stack for drag and drop lives in the browser session; the log keeps the permanent record.
+Actions that must be logged include fighter changes, pairing swaps and assignments, round finalize and un-finalize, each recorded result and correction, and finalize results (with who and when, FR-6.9 and FR-6.15). Pool changes are logged too: pool membership moves, finalize pools, each pool result, and finalize pool results. The undo stack for drag and drop lives in the browser session; the log keeps the permanent record.
+
+### 2.8 qualifying_pools, pool_members, pool_bouts
+
+Used only when more than 128 tournament fighters are registered (REQUIREMENTS Section 2.3.1). These tables are separate from `matches`, so pool bouts are never part of the bracket graph, never count toward the two-loss rule, and never appear in `match_history`.
+
+```sql
+CREATE TABLE qualifying_pools (
+    id             TEXT PRIMARY KEY,
+    tournament_id  TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    pool_number    INTEGER NOT NULL CHECK (pool_number > 0),       -- 1 to 64 (1 to N-128 when N is 129 to 192)
+    UNIQUE (tournament_id, pool_number)
+);
+
+CREATE TABLE pool_members (
+    fighter_id     TEXT PRIMARY KEY REFERENCES fighters(id) ON DELETE CASCADE,   -- one pool per fighter
+    pool_id        TEXT NOT NULL REFERENCES qualifying_pools(id) ON DELETE CASCADE,
+    tournament_id  TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    pool_seed      INTEGER NOT NULL CHECK (pool_seed > 0),         -- position from snake seeding
+    final_rank     INTEGER CHECK (final_rank IS NULL OR final_rank > 0),   -- set when pool results are finalized
+    advanced       INTEGER CHECK (advanced IS NULL OR advanced IN (0, 1)), -- NULL until pool results are finalized; 1 = top 2
+    UNIQUE (pool_id, pool_seed)
+);
+
+CREATE TABLE pool_bouts (
+    id             TEXT PRIMARY KEY,
+    tournament_id  TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+    pool_id        TEXT NOT NULL REFERENCES qualifying_pools(id) ON DELETE CASCADE,
+    bout_type      TEXT NOT NULL DEFAULT 'round_robin' CHECK (bout_type IN ('round_robin', 'tiebreak')),
+    pool_round     INTEGER NOT NULL CHECK (pool_round > 0),        -- a fighter is in at most one bout per pool_round
+    fighter1_id    TEXT NOT NULL REFERENCES fighters(id),
+    fighter2_id    TEXT NOT NULL REFERENCES fighters(id),
+    status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed')),
+    winner_id      TEXT REFERENCES fighters(id),
+    loser_id       TEXT REFERENCES fighters(id),
+    completed_at   TEXT,
+
+    CONSTRAINT different_fighters CHECK (fighter1_id <> fighter2_id),
+    CONSTRAINT valid_pool_result CHECK (
+        (status = 'pending'   AND winner_id IS NULL AND loser_id IS NULL AND completed_at IS NULL) OR
+        (status = 'completed' AND winner_id IS NOT NULL AND loser_id IS NOT NULL AND winner_id <> loser_id
+                              AND winner_id IN (fighter1_id, fighter2_id) AND loser_id IN (fighter1_id, fighter2_id)
+                              AND completed_at IS NOT NULL)
+    )
+);
+
+CREATE INDEX idx_pool_members_pool ON pool_members (pool_id);
+CREATE INDEX idx_pool_bouts_pool   ON pool_bouts (pool_id, pool_round);
+```
+
+A round robin pair appears once per pool; this is checked by the engine when it generates the schedule (a pool of 3 has 3 bouts, 4 has 6, 5 has 10, 6 has 15). Tiebreak bouts (`bout_type = 'tiebreak'`) are added by the engine when a tie spans the last advancing place or a three-way tie occurs (FR-10.7); the pair may repeat there. That is why uniqueness of a pair is not a database constraint.
 
 ---
 
@@ -405,6 +472,10 @@ Actions that must be logged include fighter changes, pairing swaps and assignmen
 | Winner and loser must be participants and different; completed matches have the right result fields | Database (`CHECK`) |
 | Each fighter chooses once and is chosen at most once (challenge-in) | Database (`UNIQUE`) |
 | Registration locked, bracket size locked, pairing method locked once round 1 is finalized (FR-6.12) | Engine |
+| Pool layout (pool count and sizes by field size), snake seeding, and maximum field size (FR-10.2 to FR-10.4) | Engine |
+| Every pair in a pool fights once; no pool result before pools are finalized; no finalizing results with an unresolved tie (FR-10.6, FR-10.7, FR-10.9) | Engine |
+| Pool results never touch `fighters.wins` or `fighters.losses` (FR-10.8) | Engine |
+| A pooled fighter belongs to exactly one pool; pool bout participants and winners are valid | Database (`UNIQUE`, `CHECK`) |
 | Every fighter in exactly one slot, no empty slot except walkover or void, no duplicates (FR-6.9) | Engine, at finalize |
 | Results accepted only in Finalized or In progress rounds; locked once Completed (FR-6.6, FR-6.11) | Engine |
 | Advancement, drops, eliminations, and win and loss counts applied only at Finalize Results, in one transaction (FR-6.15) | Engine |
@@ -418,6 +489,7 @@ Actions that must be logged include fighter changes, pairing swaps and assignmen
 ## 4. Lifecycle of the Data
 
 1. **Setup.** Fighters are inserted. The tournament row is `setup`; `bracket_size` is NULL.
+   **Qualifying pools (more than 128 tournament fighters only).** The engine sets `pool_stage_status = 'draft'` and, in one transaction, inserts `qualifying_pools`, `pool_members` (snake seeded), and every round robin row in `pool_bouts`. Finalizing the pools sets `'in_progress'`, which locks registration. Pool results and tiebreak bouts are recorded in `pool_bouts`. Finalizing the pool results sets `'completed'`, writes `pool_members.advanced`, `final_rank`, and sets `fighters.status = 'eliminated_in_qualifying'` for the fighters who were cut. Steps 2 onward then run with the 128 advancing and skipping fighters only.
 2. **Generate pairings.** In one transaction: set `bracket_size`, insert the full bracket graph into `matches` (all rounds, with empty slots and every pointer), insert round 1 into `rounds` as `draft`, fill the round 1 slots, and mark byes. Because the graph references itself, the pointer foreign keys are deferred until commit.
 3. **Adjust.** Drag-and-drop swaps update `fighter1_id` and `fighter2_id` of two matches in one transaction. Each swap is written to `audit_log`.
 4. **Finalize round.** The `rounds` row becomes `finalized`. For round 1, the tournament becomes `in_progress`.
@@ -574,6 +646,37 @@ SELECT
     (SELECT COUNT(*) FROM matches WHERE tournament_id = :t AND status = 'completed' AND auto_resolution IS NULL) AS matches_recorded;
 ```
 
+### 5.11 Pool-mates meeting in round 1 (FR-10.10)
+
+Flags first-round pairings between two fighters who were in the same qualifying pool. These are warnings, never blocked.
+
+```sql
+SELECT m.id AS match_id, m.fighter1_id, m.fighter2_id, pm1.pool_id
+FROM matches m
+JOIN pool_members pm1 ON pm1.fighter_id = m.fighter1_id
+JOIN pool_members pm2 ON pm2.fighter_id = m.fighter2_id AND pm2.pool_id = pm1.pool_id
+WHERE m.tournament_id = :t AND m.round = 1;
+```
+
+### 5.12 Pool standings (FR-10.7)
+
+Wins per pooled fighter, from completed round robin bouts. Head-to-head and tiebreak bouts are resolved by the engine.
+
+```sql
+SELECT pm.pool_id, pm.fighter_id,
+       COUNT(CASE WHEN pb.winner_id = pm.fighter_id THEN 1 END) AS wins,
+       COUNT(CASE WHEN pb.loser_id  = pm.fighter_id THEN 1 END) AS losses
+FROM pool_members pm
+LEFT JOIN pool_bouts pb
+       ON pb.pool_id = pm.pool_id
+      AND pb.bout_type = 'round_robin'
+      AND pb.status = 'completed'
+      AND pm.fighter_id IN (pb.fighter1_id, pb.fighter2_id)
+WHERE pm.tournament_id = :t
+GROUP BY pm.pool_id, pm.fighter_id
+ORDER BY pm.pool_id, wins DESC;
+```
+
 ---
 
 ## 6. Reliability and Operations
@@ -611,7 +714,7 @@ Run both at startup and before each backup is trusted.
 
 ### 6.5 Size and performance
 
-A 128 bracket has about 255 match rows and at most about 190 fighter rows, so the whole database is a few hundred kilobytes. No tuning is needed beyond the indexes above. Query performance is not a concern at this size; the performance targets in NFR-1.x are met by the application design, not by the database.
+A 128 bracket has about 255 match rows and at most about 190 fighter rows. A 384-fighter field adds at most 384 fighter rows, 64 pool rows, and about 1,000 pool bout rows (960 round robin bouts plus any tiebreak bouts). The whole database is still well under a few megabytes. No tuning is needed beyond the indexes above. Query performance is not a concern at this size; the performance targets in NFR-1.x are met by the application design, not by the database.
 
 ---
 

@@ -1,11 +1,11 @@
 # SCA Heavy Combat Double Elimination Tournament System
 
-A tournament management system for SCA (Society for Creative Anachronism) heavy combat double elimination tournaments, such as Crown Tournaments. It handles fighter registration, bracket generation with four pairing methods, drag-and-drop pairing adjustment, round-by-round scoring, and live viewing, for fields of 8 to 128 fighters.
+A tournament management system for SCA (Society for Creative Anachronism) heavy combat double elimination tournaments, such as Crown Tournaments. It handles fighter registration, bracket generation with four pairing methods, drag-and-drop pairing adjustment, round-by-round scoring, and live viewing, for fields of 8 to 256 fighters (128 in the main bracket; larger fields first fight qualifying round robin pools).
 
-It is designed to run on **a single laptop** at the event, serving the marshals' devices and spectators' phones over a local network. No internet connection is needed.
+It is designed to run on **a single laptop** at the event, run by the Minister of the Lists (MOL) and serving spectators' phones over a local network. No internet connection is needed.
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/docs-v2.1-green.svg)](REQUIREMENTS.md)
+[![Version](https://img.shields.io/badge/docs-v2.2-green.svg)](REQUIREMENTS.md)
 [![Status](https://img.shields.io/badge/status-planning%20complete%2C%20no%20code%20yet-yellow.svg)](DEVELOPMENT_PLAN.md)
 
 > **Status:** requirements, architecture, and the development plan are complete. Implementation has not started, so there is nothing to install or run yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
@@ -29,12 +29,13 @@ It is designed to run on **a single laptop** at the event, serving the marshals'
 ## How a tournament runs
 
 1. **Register fighters.** Enter tournament fighters (with name, optional precedence, Chivalry status, notes) and, if available, bye fighters.
-2. **Pick a pairing method** for round 1. The system chooses the bracket size (16, 32, 64, or 128) and works out how many byes are needed.
-3. **Review and adjust pairings** by dragging fighters between match slots. Rematches and bye placements are flagged, and every change can be undone.
-4. **Finalize the round.** This freezes the pairings and starts scoring. Spectators see the round only from this point.
-5. **Score the round.** The first recorded result opens the round. Results stay correctable until the next step.
-6. **Finalize the results.** This locks the round's results, advances fighters, drops losers to the loser's bracket, eliminates anyone with a second loss, and generates the next round as a draft.
-7. **Repeat** through the winner's bracket, loser's bracket, and Grand Finals until a champion is declared.
+2. **Fighters over 128?** Run the qualifying round robin pools first (see below); they cut the field to exactly 128.
+3. **Pick a pairing method** for round 1. The system chooses the bracket size (16, 32, 64, or 128) and works out how many byes are needed.
+4. **Review and adjust pairings** by dragging fighters between match slots. Rematches and bye placements are flagged, and every change can be undone.
+5. **Finalize the round.** This freezes the pairings and starts scoring. Spectators see the round only from this point.
+6. **Score the round.** The first recorded result opens the round. Results stay correctable until the next step.
+7. **Finalize the results.** This locks the round's results, advances fighters, drops losers to the loser's bracket, eliminates anyone with a second loss, and generates the next round as a draft.
+8. **Repeat** through the winner's bracket, loser's bracket, and Grand Finals until a champion is declared.
 
 Finalized results cannot be reopened, because a correction could change every pairing below that point in the bracket.
 
@@ -49,7 +50,7 @@ Finalized results cannot be reopened, because a correction could change every pa
 | **Random** | Fighters are shuffled and paired; byes go to random fighters. Re-randomize before finalizing. |
 | **Precedence** | Highest seed against lowest (1 v N, 2 v N−1); top seeds get the byes. |
 | **Challenge-in** | In order of precedence, starting with the lowest, each fighter chooses an opponent from the top half. |
-| **Manual (Crown's choice)** | The marshal builds pairings by hand, dragging fighters from an Unassigned list into match slots. |
+| **Manual (Crown's choice)** | The MOL builds pairings by hand, as the Crown directs, dragging fighters from an Unassigned list into match slots. |
 
 Every method produces pairings that can be adjusted by drag-and-drop (mouse, touch, or keyboard) until the round is finalized.
 
@@ -63,6 +64,7 @@ Every method produces pairings that can be adjusted by drag-and-drop (mouse, tou
 ### Double elimination bracket
 
 - Bracket size is chosen automatically: 8 to 16 fighters use a 16-fighter bracket, 17 to 32 use 32, 33 to 64 use 64, and 65 to 128 use 128.
+- Fields of more than 128 (default maximum 256, up to 384) first fight **qualifying round robin pools** that cut the field to exactly 128, so the bracket has no byes. The top 2 of each pool advance, and fighters who are cut are listed as eliminated in qualifying.
 - Winner's bracket plus loser's bracket (2 × (n − 1) rounds for n winner's rounds), then Grand Finals.
 - A fighter with one loss can win the loser's bracket and reach the Grand Finals; a second loss eliminates.
 - Grand Finals bracket reset (the one-loss finalist must win twice) is a setting, on by default.
@@ -70,7 +72,7 @@ Every method produces pairings that can be adjusted by drag-and-drop (mouse, tou
 
 ### Running and viewing
 
-- Round lifecycle with explicit Finalize Round and Finalize Results steps, so nothing changes under the marshals' feet.
+- Round lifecycle with explicit Finalize Round and Finalize Results steps, so nothing changes under the feet of the MOL, marshals, and fighters.
 - Live bracket for spectators, updated as results are recorded and marked provisional until the round's results are finalized; draft pairings are never shown to spectators.
 - Layouts that adapt to the size of the field, a mobile list view, and a printable bracket.
 - Audit log of administrative actions.
@@ -84,9 +86,9 @@ Every method produces pairings that can be adjusted by drag-and-drop (mouse, tou
 
 | Document | Description |
 |---|---|
-| [REQUIREMENTS.md](REQUIREMENTS.md) | Functional and non-functional requirements, glossary, and 13 acceptance scenarios (v2.1) |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture, stack, components, data models, API, algorithms, deployment (v2.1) |
-| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Milestones, risks, quality criteria, estimates, and open decisions (v2.0) |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | Functional and non-functional requirements, glossary, and 14 acceptance scenarios (v2.2) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture, stack, components, data models, API, algorithms, deployment (v2.2) |
+| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Milestones, risks, quality criteria, estimates, and open decisions (v2.1) |
 
 ### Design documents
 
@@ -94,8 +96,8 @@ Where these disagree with the core documents, the core documents win. [DEVELOPME
 
 | Document | Description |
 |---|---|
-| [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) | Flow diagrams: round lifecycle, bracket structure for each size, bye handling, Grand Finals, admin workflow (v3.0, aligned with v2.1) |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | SQLite database design (v3.0) |
+| [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) | Flow diagrams: round lifecycle, bracket structure for each size, bye handling, Grand Finals, admin workflow, qualifying pools (v3.1, aligned with v2.2) |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | SQLite database design (v3.1) |
 
 The superseded team-based plan, and the earlier bye-pairing and 128-fighter documents, are kept in [archive/](archive/) for reference.
 
@@ -139,7 +141,7 @@ None of these packages exist yet. Setup and run instructions will be added when 
 
 Correctness matters most, since a wrong pairing can affect a Crown Tournament. The bracket engine is built and tested first:
 
-- Property-based tests for every field size from 8 to 128 (one champion, nobody with more than two losses, no fighter in two matches, byes never meet, no avoidable rematches)
+- Property-based tests for every field size from 8 to 128 (one champion, nobody with more than two losses, no fighter in two matches, byes never meet, no avoidable rematches), and for qualifying pools from 129 to 384 (exactly 128 advance, every pair fights once)
 - Simulated full tournaments with random results
 - A hand-worked 16-fighter example checked against the engine
 - Acceptance scenarios in [REQUIREMENTS.md](REQUIREMENTS.md) Section 10, including manual pairing, fought byes, loser's bracket structure, and round finalization

@@ -1,9 +1,9 @@
 # SCA Heavy Combat Tournament System
 ## System Architecture Document
 
-**Version:** 2.1
+**Version:** 2.2
 **Date:** 2026-12-15
-**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 targets local (laptop) deployment, adds manual pairing, and corrects bye and loser's bracket handling
+**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 targets local (laptop) deployment, adds manual pairing, and corrects bye and loser's bracket handling; v2.2 adds qualifying round robin pools for fields of more than 128
 
 ---
 
@@ -75,7 +75,7 @@ These are the recommended choices for a locally hosted deployment (Section 10). 
 - **API Style:** RESTful, plus a real-time event stream
 - **Validation:** Zod
 - **Authentication:** per-tournament admin PIN or token (JWT optional)
-- **Bracket engine:** a pure TypeScript module with no database or HTTP dependencies, tested with property-based tests across every fighter count from 8 to 128; `brackets-manager.js` is worth evaluating as a reference implementation
+- **Bracket engine:** a pure TypeScript module with no database or HTTP dependencies, tested with property-based tests across every fighter count from 8 to 384 (the qualifying pool stage covers 129 to 384); `brackets-manager.js` is worth evaluating as a reference implementation
 
 ### 2.3 Database
 - **Primary:** SQLite (WAL mode), a single local file
@@ -319,6 +319,28 @@ class RealtimeService {
 }
 ```
 
+#### 3.2.7 Qualifying Pool Service
+**Responsibilities:**
+- Decide pool layout for fields of more than 128 fighters (see 7.6)
+- Snake seed fighters and generate each pool's round robin schedule
+- Record pool bouts, compute standings, and create tiebreak bouts
+- Finalize pool results and return the 128 entrants of the main bracket
+- Keep pool results separate from the double elimination records
+
+**Key Methods:**
+```javascript
+class QualifyingPoolService {
+  calculatePoolLayout(fighterCount, maxFieldSize)   // pure; see 7.6
+  generatePools(tournamentId)
+  swapPoolMembers(tournamentId, fighterA, fighterB)
+  finalizePools(tournamentId)
+  recordPoolBoutResult(boutId, winnerId)
+  calculateStandings(poolId)
+  createTiebreakBouts(poolId)
+  finalizePoolResults(tournamentId)                 // returns the 128 entrants
+}
+```
+
 ---
 
 ## 4. Data Models
@@ -333,6 +355,8 @@ class RealtimeService {
   currentRound: Integer,          // per-bracket round numbers are derived from matches, not stored
   settings: {
     bracketSize: Integer (nullable), // 16, 32, 64, or 128; set when pairings are generated, locked when round 1 is finalized
+    maxFieldSize: Integer,           // default 256, hard limit 384 (FR-10.2)
+    poolStageStatus: Enum['none', 'draft', 'in_progress', 'completed'], // qualifying pools, only for fields of more than 128
     byeShortageMode: Enum['pairing', 'unfought'], // when bye fighters run out (see 7.2)
     grandFinalsReset: Boolean // true: one-loss finalist must win twice
   }, // the display mode (full, focused, compact) is a UI decision derived from bracketSize
@@ -354,7 +378,7 @@ class RealtimeService {
   ranking: Integer (nullable), // Optional ranking/precedence for seeding
   isChivalry: Boolean, // Required - indicates Chivalry status
   notes: String (nullable), // Optional notes/special considerations
-  status: Enum['active', 'eliminated', 'champion', 'bye'],
+  status: Enum['active', 'eliminated', 'eliminated_in_qualifying', 'champion', 'bye'], // eliminated_in_qualifying: cut in the pools, no double elimination record
   currentBracket: Enum['winners', 'losers', 'eliminated', 'none'],
   losses: Integer,
   wins: Integer,
@@ -454,6 +478,41 @@ Finalizing round 1 also sets the tournament status to `in_progress` and locks re
 }
 ```
 
+### 4.8 Qualifying Pool Models
+```javascript
+// Pool
+{
+  id: UUID,
+  tournamentId: UUID,
+  poolNumber: Integer                 // 1 to 64
+}
+
+// Pool member (one row per pooled fighter)
+{
+  fighterId: UUID,
+  poolId: UUID,
+  tournamentId: UUID,
+  poolSeed: Integer,                  // position from snake seeding
+  finalRank: Integer (nullable),      // set when pool results are finalized
+  advanced: Boolean (nullable)        // null until pool results are finalized; true = top 2
+}
+
+// Pool bout (separate from Match; never part of the bracket graph)
+{
+  id: UUID,
+  tournamentId: UUID,
+  poolId: UUID,
+  boutType: Enum['round_robin', 'tiebreak'],
+  poolRound: Integer,                 // a fighter is in at most one bout per pool round
+  fighter1Id: UUID,
+  fighter2Id: UUID,
+  status: Enum['pending', 'completed'],
+  winnerId: UUID (nullable),
+  loserId: UUID (nullable),
+  completedAt: Timestamp (nullable)
+}
+```
+
 ---
 
 ## 5. API Endpoints
@@ -545,6 +604,23 @@ Validation errors (400):
 - `ROUND_NOT_DRAFT` — the round is finalized or later; its pairings are frozen.
 - `DIFFERENT_ROUND_OR_BRACKET` — after round 1, swaps are limited to the same round and bracket (FR-6.14).
 
+### 5.6 Qualifying Pool Endpoints
+
+Used only when more than 128 tournament fighters are registered (REQUIREMENTS FR-10.x).
+
+```
+POST   /api/tournaments/:tournamentId/pools/generate              (builds pools, snake seeds, schedules; rejected with FIELD_TOO_LARGE above the maximum field size)
+GET    /api/tournaments/:tournamentId/pools                       (pools with members, schedules, standings; spectators only after pools are finalized)
+PUT    /api/tournaments/:tournamentId/pools/swap                  (move or swap fighters between pools while pools are in Draft; same validation style as pairings/swap)
+POST   /api/tournaments/:tournamentId/pools/finalize              (locks registration and membership; makes pools visible; pool results can then be recorded)
+PUT    /api/tournaments/:tournamentId/pools/bouts/:id/result      (records or corrects a pool bout; rejected with POOLS_NOT_FINALIZED or POOL_RESULTS_LOCKED)
+POST   /api/tournaments/:tournamentId/pools/tiebreaks             (creates the sudden-death bouts for any unresolved tie)
+POST   /api/tournaments/:tournamentId/pools/finalize-results      (rejected with POOL_TIES_UNRESOLVED or POOL_RESULTS_INCOMPLETE; sets advancing and cut fighters)
+PUT    /api/tournaments/:tournamentId/settings/max-field-size     (default 256, hard limit 384; locked once pools are finalized)
+```
+
+Registering a fighter beyond `maxFieldSize` is rejected with `FIELD_TOO_LARGE`; the message names the maximum.
+
 ---
 
 ## 6. Real-time Events
@@ -585,6 +661,10 @@ socket.on('tournament:completed', { tournamentId, championId })
 
 // Fighter status changed
 socket.on('fighter:status', { fighterId, status, bracket })
+
+// Qualifying pools (more than 128 fighters). Spectators receive these only after the pools are finalized.
+socket.on('pool:bout-completed', { tournamentId, poolId, boutId, winnerId, loserId })
+socket.on('pool:stage-status', { tournamentId, status })   // draft → in_progress → completed
 ```
 
 ---
@@ -599,7 +679,8 @@ function calculateTargetBracketSize(fighterCount) {
     throw new Error('Fighter count must be positive');
   }
   if (fighterCount > 128) {
-    throw new Error('Maximum 128 fighters supported');
+    // Fields of more than 128 are cut to exactly 128 by the qualifying pools (7.6) before this runs
+    throw new Error('Main bracket supports at most 128 fighters');
   }
   
   // Determine target bracket size (next power of 2: 16, 32, 64, or 128)
@@ -801,6 +882,55 @@ function resolveStructuralPasses(tournamentId, roundNumber) {
 
 Walkovers and voids are created already completed, so they never block finalizing a round or finalizing results. They are excluded from match history (they are not bouts) and are drawn as passes in the bracket view. Winner's bracket matches after round 1 always have two participants, so this applies to the loser's bracket only.
 
+### 7.6 Qualifying Pools (More Than 128 Fighters)
+
+Runs before round 1 when the tournament has more than 128 tournament fighters (REQUIREMENTS FR-10.x). It is a pure function over the fighter list, so it lives in the bracket engine module and is covered by the same property-based tests.
+
+```javascript
+const MAIN_BRACKET_SIZE = 128;
+const ADVANCE_PER_POOL = 2;
+const POOLS_FOR_LARGE_FIELD = 64; // 64 pools x 2 advancing = 128
+
+// Returns { pools: [{ number, size }], skipping: Integer }
+function calculatePoolLayout(fighterCount, maxFieldSize = 256) {
+  if (fighterCount <= MAIN_BRACKET_SIZE) return { pools: [], skipping: fighterCount };
+  if (fighterCount > maxFieldSize || maxFieldSize > 384) {
+    throw new Error(`Maximum field size is ${maxFieldSize}`);
+  }
+
+  if (fighterCount <= 192) {
+    // Cut exactly (N - 128) fighters with pools of 3, each cutting one
+    const poolCount = fighterCount - MAIN_BRACKET_SIZE;
+    return {
+      pools: Array.from({ length: poolCount }, (_, i) => ({ number: i + 1, size: 3 })),
+      skipping: fighterCount - poolCount * 3
+    };
+  }
+
+  // 193 to 384: 64 pools whose sizes differ by at most 1
+  const base = Math.floor(fighterCount / POOLS_FOR_LARGE_FIELD);
+  const larger = fighterCount % POOLS_FOR_LARGE_FIELD;      // this many pools get one extra fighter
+  return {
+    pools: Array.from({ length: POOLS_FOR_LARGE_FIELD }, (_, i) => ({
+      number: i + 1,
+      size: i < larger ? base + 1 : base
+    })),
+    skipping: 0
+  };
+}
+```
+
+Steps:
+
+1. **Choose the pooled fighters.** For 129 to 192 fighters, the pooled fighters are the lowest-precedence `3 × (N − 128)`; everyone else skips. For 193 or more, everyone is pooled. Unseeded fighters count as lowest precedence, ordered randomly.
+2. **Snake seed.** Sort the pooled fighters by precedence and deal them across the pools as 1 to P, then P to 1, and so on, skipping a pool once it is full. Each pool gets a similar spread of strong and weak fighters.
+3. **Generate the schedule.** Use the circle method for each pool: pools of 4 and 6 give `n − 1` rounds of `n / 2` bouts, and pools of 3 and 5 add a bye slot so one fighter rests each round. Every pair meets once and a fighter is in at most one bout per pool round.
+4. **Standings.** Rank by wins, then head-to-head between exactly two tied fighters. A three-way tie, or a tie across the last advancing place, creates tiebreak bouts (`bout_type = 'tiebreak'`): one sudden-death bout for two tied fighters, or a sudden-death round robin among three tied fighters, repeated until the order is decided. Finalizing pool results is rejected with `POOL_TIES_UNRESOLVED` while any tie remains.
+5. **Advance.** Finalizing pool results writes `final_rank` and `advanced`, sets cut fighters to `eliminated_in_qualifying`, and returns the 128 entrants: the 2 advancers from each pool plus the fighters who skipped. Pool results never change `wins` or `losses`.
+6. **Round 1 pairing.** The normal pairing strategies run on the 128 entrants with an extra rule: when a choice exists, do not pair two fighters from the same pool (the `pool-mates` check in `checkRematchNecessity`). Unavoidable or manual pool-mate pairings are warnings, never blocked.
+
+Test invariants: the number of entrants always equals exactly 128, the largest and smallest pool differ by at most 1, and no fighter is in two pools.
+
 ---
 
 ## 8. Security Considerations
@@ -879,9 +1009,9 @@ The primary deployment is a single local laptop (or similar device) that runs th
         ┌──────────────┼──────────────┐
         │              │              │
  ┌──────▼──────┐ ┌─────▼─────┐ ┌──────▼──────┐
- │ Admin       │ │ Marshal   │ │ Spectator   │
- │ laptop/     │ │ tablet    │ │ phones and  │
- │ tablet      │ │           │ │ tablets     │
+ │ Admin (MOL) │ │ MOL       │ │ Spectator   │
+ │ laptop/     │ │ deputy    │ │ phones and  │
+ │ tablet      │ │ tablet    │ │ tablets     │
  └─────────────┘ └───────────┘ └─────────────┘
 ```
 

@@ -1,10 +1,10 @@
 # SCA Heavy Combat Double Elimination Tournament System
 ## Requirements Document
 
-**Version:** 2.1
+**Version:** 2.2
 **Date:** 2026-12-15
 **Project Type:** Locally hosted web application (laptop server) with real-time updates
-**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 adds manual (Crown's choice) pairing, clarified bye rules, corrected loser's bracket round counts, and local deployment
+**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 adds manual (Crown's choice) pairing, clarified bye rules, corrected loser's bracket round counts, and local deployment; v2.2 adds qualifying round robin pools for fields of more than 128
 
 ---
 
@@ -12,7 +12,7 @@
 
 This document outlines the requirements for a web-based double elimination tournament management system designed specifically for SCA (Society for Creative Anachronism) heavy combat tournaments. The system will manage fighter registration, bracket generation with multiple pairing strategies, real-time match scoring, and complete double elimination bracket progression.
 
-**Enhanced Capability:** The system supports tournaments from 8 to 128 fighters with automatic bracket sizing (16, 32, 64, or 128 fighter brackets), providing flexibility for events of all sizes from local competitions to major championships.
+**Enhanced Capability:** The system supports tournaments from 8 to 256 fighters (up to 384 on request) with automatic bracket sizing (16, 32, 64, or 128 fighter brackets). Fields of more than 128 first fight qualifying round robin pools that cut the field to exactly 128, providing flexibility for events of all sizes from local competitions to major championships.
 
 ---
 
@@ -41,13 +41,14 @@ This document outlines the requirements for a web-based double elimination tourn
 - Provide combat experience for tournament fighters
 - Are not counted toward the Sweet 16 progression
 
-**FR-1.5:** The system shall support registration of 8 to 128 tournament fighters. The minimum bracket is 16 fighters; 8 tournament fighters is the smallest field for which no first-round match can be bye-versus-bye. Smaller fields should use a different tournament format, which is out of scope.
+**FR-1.5:** The system shall support registration of 8 to 256 tournament fighters by default (adjustable up to 384, see FR-10.2). The minimum bracket is 16 fighters; 8 tournament fighters is the smallest field for which no first-round match can be bye-versus-bye. Smaller fields should use a different tournament format, which is out of scope. The main double elimination bracket holds at most 128 fighters; a field of more than 128 first runs the qualifying pool stage (Section 2.3.1).
 
 **FR-1.5.1:** The system shall automatically determine the optimal bracket size based on fighter count:
 - 8-16 fighters → 16-fighter bracket
 - 17-32 fighters → 32-fighter bracket
 - 33-64 fighters → 64-fighter bracket
 - 65-128 fighters → 128-fighter bracket
+- 129 or more fighters → qualifying pools first (Section 2.3.1), then a 128-fighter bracket with no byes
 
 **FR-1.6:** The system shall support registration of bye fighters as needed for bracket balancing.
 
@@ -166,6 +167,37 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **128-Fighter Bracket:**
 - Round of 128 (128 fighters) → Round of 64 (64) → Round of 32 (32) → Sweet 16 (16) → Elite 8 (8) → Semi-Finals (4) → Finals (2)
+
+### 2.3.1 Qualifying Pools (More Than 128 Entrants)
+
+**FR-10.1:** When more than 128 tournament fighters are registered, the system shall run a qualifying pool stage before round 1 of the double elimination bracket. Each pool is a round robin. The stage shall cut the field to exactly 128 fighters, so the 128 bracket has no byes.
+
+**FR-10.2:** The maximum field size shall default to 256 tournament fighters. The administrator may raise the maximum, up to a hard limit of 384. Registration beyond the current maximum shall be rejected with a message naming the maximum.
+
+**FR-10.3:** Let N be the number of tournament fighters. The system shall assign pools as follows:
+- **129 to 192 fighters:** E = N − 128 pools of 3. The E × 3 lowest-precedence fighters are placed in the pools. Every other fighter skips the pools and enters the bracket directly. The top 2 of each pool advance, so the field is cut by exactly E.
+- **193 to 384 fighters:** exactly 64 pools. Pool sizes differ by at most 1, so N = 193 to 255 gives pools of 3 and 4, N = 256 gives 64 pools of 4, N = 257 to 319 gives pools of 4 and 5, N = 320 gives 64 pools of 5, and N = 321 to 384 gives pools of 5 and 6. Everyone is in a pool. The top 2 of each pool advance (64 × 2 = 128).
+- At N = 192 the two rules agree: 64 pools of 3 and nobody skips.
+
+**FR-10.4:** Fighters shall be assigned to pools by snake seeding on precedence, so that each pool has a similar spread of strong and weak fighters. Unseeded fighters are treated as lowest precedence (FR-2.2.4). Within the unseeded group, assignment is random. The administrator may adjust pool membership by drag-and-drop, as in FR-2.4, until the administrator finalizes the pools. Finalizing the pools locks fighter registration and pool membership and makes the pools visible to spectators; pool results can be recorded only after this.
+
+**FR-10.5:** Bye fighters shall not be used in qualifying pools. Bye fighters are only used in round 1 of the bracket (FR-3.3), and the 128 bracket has no byes after the pool stage.
+
+**FR-10.6:** Within a pool, every pair of members shall fight exactly once. The system shall arrange each pool's schedule in rounds so that each fighter fights at most once per round: a pool of 3 has 3 rounds of 1 bout (one fighter rests each round), a pool of 4 has 3 rounds of 2 bouts, a pool of 5 has 5 rounds of 2 bouts, and a pool of 6 has 5 rounds of 3 bouts. Ring assignment and scheduling beyond this are out of scope (Section 7).
+
+**FR-10.7:** Pool standings shall rank fighters by number of wins, then by head-to-head result between tied fighters. A three-way tie, or any tie that spans the last advancing place, shall be resolved by sudden-death bouts that the system creates and the administrator records. The pool stage cannot be finalized while any pool has an unresolved tie.
+
+**FR-10.8:** Pool bouts and results are recorded separately from bracket matches. A pool loss is not a loss for the purposes of the two-loss elimination rule, and shall not appear in a fighter's double elimination record.
+
+**FR-10.9:** The administrator shall finalize the pool results explicitly, once every pool bout and tiebreak bout has a result. Finalizing shall lock the pool results, mark the top 2 of each pool as advancing, and mark all other pooled fighters as "Eliminated in qualifying". Eliminated fighters are only listed; no consolation or placement bracket is provided.
+
+**FR-10.10:** Finalizing the pool stage shall make the advancing fighters, together with the fighters who skipped the pools, the 128 entrants of the main bracket. The pairing methods of Section 2.2 then apply to those 128 fighters. Pairings for round 1 shall avoid matching two fighters who were in the same pool, and any such pairing that cannot be avoided, including one created by manual adjustment, shall be flagged as a warning in the same way as a rematch (FR-2.4.6) but shall not be blocked.
+
+**FR-10.11:** The pool stage shall show each pool with its members, schedule, results and standings. Pools are hidden from spectators while in Draft and become visible when the pools are finalized (FR-10.4), following the same rule as rounds (FR-6.13). Pool results shall be updated in real time (FR-7.1).
+
+**FR-10.12:** The fighter list (FR-1.7) shall show each fighter's pool, pool record, and qualifying status (advancing, eliminated in qualifying, or skipped pools).
+
+**FR-10.13:** Fighter registration and the maximum field size shall be locked when the pools are finalized (FR-10.4). Until then, the administrator may edit registrations and regenerate pools.
 
 ### 2.4 Double Elimination Bracket Structure
 
@@ -405,6 +437,7 @@ This document outlines the requirements for a web-based double elimination tourn
 - 17-32 fighters: < 1 second
 - 33-64 fighters: < 1.5 seconds
 - 65-128 fighters: < 2 seconds
+- 129-384 fighters (qualifying pool assignment and schedules): < 2 seconds
 
 **NFR-1.3:** Real-time updates shall propagate to all clients within acceptable timeframes:
 - Small tournaments (100 viewers): < 1 second
@@ -414,7 +447,7 @@ This document outlines the requirements for a web-based double elimination tourn
 **NFR-1.4:** The system shall support concurrent viewers based on tournament size:
 - Small tournaments (≤32): 100+ concurrent viewers
 - Medium tournaments (33-64): 150+ concurrent viewers
-- Large tournaments (65-128): 200+ concurrent viewers
+- Large tournaments (65-128 in the bracket, and fields up to 384 in the qualifying stage): 200+ concurrent viewers
 
 **Note:** Larger tournaments typically attract more spectators. The system must scale to handle increased viewer load for major championship events. Real-time update latency may increase slightly with viewer count due to WebSocket broadcast overhead, but shall remain within acceptable limits.
 
@@ -465,7 +498,9 @@ This document outlines the requirements for a web-based double elimination tourn
 
 ## 4. User Roles and Permissions
 
-### 4.1 Administrator
+### 4.1 Administrator (Minister of the Lists)
+The administrator is the Minister of the Lists (MOL) or the MOL's deputies. The MOL runs the tournament and keeps track of everything. The Crown and the marshals may give input (for example, the Crown's choice of pairings, or a marshal's ruling on a bout), but they act through the MOL and have no separate role in the system.
+
 - Register and manage fighters
 - Select pairing strategy
 - Generate brackets
@@ -493,7 +528,7 @@ This document outlines the requirements for a web-based double elimination tourn
 
 **C-5:** Match history tracking shall be limited to the current tournament only.
 
-**C-6:** Maximum tournament size is limited to 128 fighters to ensure optimal performance and usability.
+**C-6:** The main double elimination bracket is limited to 128 fighters. Fields of more than 128 are reduced to exactly 128 by the qualifying pool stage (Section 2.3.1). The maximum field size defaults to 256 and the administrator may raise it, up to a hard limit of 384.
 
 **C-7:** The primary deployment is a single local laptop (or similar device) acting as the server for the admin device and spectator devices on a local network or hotspot. No external services (cloud database, cache, message broker) shall be required to run a tournament.
 
@@ -501,7 +536,7 @@ This document outlines the requirements for a web-based double elimination tourn
 
 ## 6. Assumptions and Dependencies
 
-**A-1:** Administrators have basic computer literacy and web browser access.
+**A-1:** Administrators (the Minister of the Lists and deputies) have basic computer literacy and web browser access.
 
 **A-2:** The system runs on a local laptop (or similar device) that serves other devices over a local network or hotspot. Internet connectivity is optional and shall not be required during tournament operation.
 
@@ -525,7 +560,7 @@ This document outlines the requirements for a web-based double elimination tourn
 - Spectator betting/predictions
 - Export to external tournament platforms
 - Advanced analytics and reporting
-- Support for tournaments larger than 128 fighters
+- Support for tournaments larger than 384 fighters
 - AI-powered bracket optimization
 - Automated bracket balancing recommendations
 
@@ -548,6 +583,7 @@ The system shall be considered successful when:
 
 ## 9. Glossary
 
+- **MOL (Minister of the Lists):** The officer who runs the tournament and keeps its records. The MOL is the administrator of the system. The Crown and marshals give input but do not operate it.
 - **Bye:** A round where a fighter automatically advances without competing
 - **Bye Fighter:** A designated opponent who participates in matches but does not advance through the tournament
 - **Bye-Pairing:** A match between two tournament fighters where both advance regardless of outcome, used when bye fighters are insufficient
@@ -559,6 +595,9 @@ The system shall be considered successful when:
 - **Loser's Bracket:** Lower bracket where fighters with one loss compete
 - **SCA:** Society for Creative Anachronism
 - **Power of 2:** Numbers like 2, 4, 8, 16, 32, 64, 128 (2^n)
+- **Qualifying Pool:** A small group (3 to 6 fighters) that fights a round robin before the main bracket, used only when there are more than 128 entrants; the top fighters in each pool advance
+- **Round Robin:** A format in which every fighter in a group fights every other fighter in the group once
+- **Snake Seeding:** Distributing fighters across pools in the order 1 to P, then P to 1, and so on, so each pool has a similar spread of strong and weak fighters
 
 ---
 
@@ -675,6 +714,21 @@ The system shall be considered successful when:
 - Complete all matches; verify Finalize Results is enabled only when every match has a result, and that results can be corrected until then without changing any later round
 - Finalize results and confirm the warning; verify results are locked, advancement and eliminations are applied, and the next round is generated as a Draft that is not visible to spectators
 - Swap two fighters within the same bracket in the new Draft round, verify a rematch warning appears when applicable, then finalize it
+
+### Test Scenario 14: Qualifying Pools (More Than 128 Entrants)
+- Register 150 tournament fighters; verify the system reports 22 qualifying pools of 3, 22 × 3 = 66 pooled fighters, and 84 fighters who skip the pools, and that the pools are filled from the lowest-precedence fighters
+- Verify a field of 129 yields one pool of 3, and a field of 192 yields 64 pools of 3 with nobody skipping
+- Register 230 tournament fighters; verify 64 pools (38 of 4 and 26 of 3) with seeds distributed by snake seeding
+- Verify registration of 257 fighters is rejected while the maximum field size is 256, and accepted after the administrator raises the maximum (up to 384)
+- Verify each pool's schedule has every pair of members meeting exactly once
+- Record pool results; verify standings rank by wins, then head-to-head, and that a three-way tie or a tie for the last advancing place produces a sudden-death bout
+- Verify the pool stage cannot be completed while any pool has an unresolved tie
+- Complete the pool stage; verify exactly 128 fighters advance, the others are listed as "Eliminated in qualifying", and the 128 bracket has 0 byes
+- Verify pool results are not counted as losses toward the two-loss rule, and that fighters cut in the pools have no double elimination record
+- Verify bracket pairing avoids first-round matches between pool-mates, and that any unavoidable pool-mate match is flagged as a warning, not blocked
+- Verify bye fighters are not used in pools
+
+
 
 ---
 

@@ -1,12 +1,12 @@
 # SCA Heavy Combat Tournament System
 ## Development Plan
 
-**Version:** 2.0
+**Version:** 2.1
 **Date:** 2026-12-15
 **Status:** Ready to begin implementation
 **Supersedes:** the 6-phase, team-based plan (v1.0, 2026-05-02), now in [`archive/`](archive/)
 
-This plan builds the system described in [REQUIREMENTS.md](REQUIREMENTS.md) (v2.1) using the design in [ARCHITECTURE.md](ARCHITECTURE.md) (v2.1). Requirement IDs (FR-x, NFR-x) refer to that document.
+This plan builds the system described in [REQUIREMENTS.md](REQUIREMENTS.md) (v2.2) using the design in [ARCHITECTURE.md](ARCHITECTURE.md) (v2.2). Requirement IDs (FR-x, NFR-x) refer to that document.
 
 ---
 
@@ -80,7 +80,7 @@ M5  Local deployment and   ██████
 
 ### M1: Bracket engine
 
-**Goal:** a correct, fully tested engine for every field size from 8 to 128. No database, no UI.
+**Goal:** a correct, fully tested engine for every field size from 8 to 128, plus the qualifying pool stage that cuts 129 to 384 fighters to 128. No database, no UI.
 
 **Bracket structure**
 - [ ] Bracket size selection (16/32/64/128) and bye count (FR-1.5.1, FR-3.1)
@@ -103,6 +103,12 @@ M5  Local deployment and   ██████
 - [ ] A hand-worked 16-fighter double elimination, checked line by line against the engine
 - [ ] Generation time under 2 seconds for 128 fighters (NFR-1.1); expected to be far faster
 
+**Qualifying pools (fields of more than 128)**
+- [ ] `calculatePoolLayout` for 129 to 384 fighters, with the maximum field size setting (default 256, hard limit 384) (FR-10.2, FR-10.3)
+- [ ] Snake seeding, round robin scheduling (each fighter in at most one bout per pool round), standings, tiebreak bouts, and finalize pool results (FR-10.4 to FR-10.9)
+- [ ] Round 1 pairing for the 128 entrants avoids pool-mates, with warnings when unavoidable (FR-10.10)
+- [ ] Property-based tests for every field size from 129 to 384: exactly 128 entrants, pool sizes differ by at most 1, every pair fights once, no fighter in two pools, pool results never change wins and losses
+
 **Done when:** all of REQUIREMENTS test scenarios 1, 2, 3, 4, 7, 9, 11, 12, and 13 pass against the engine alone, and the full-tournament simulations pass for every size.
 
 ### M2: Server and persistence
@@ -116,12 +122,13 @@ M5  Local deployment and   ██████
 - [ ] Audit log of all administrative actions, including who finalized which round and when (NFR-4.3)
 - [ ] SSE event stream with the events in ARCHITECTURE Section 6; Draft rounds are never sent to spectators (FR-6.13)
 - [ ] Automatic backup of the database file after each result
+- [ ] Qualifying pool endpoints, tables, and `FIELD_TOO_LARGE` rejection (ARCHITECTURE 5.6, DATABASE_SCHEMA 2.8)
 
 **Done when:** the whole tournament lifecycle runs through the API in integration tests, including a server restart in the middle of a round with no lost results.
 
 ### M3: Admin UI
 
-**Goal:** a marshal can run a tournament from a tablet or laptop.
+**Goal:** a Minister of the Lists (MOL) can run a tournament from a tablet or laptop.
 
 - [ ] Fighter registration and editing, with fighter types and seeding (FR-1.x)
 - [ ] Pairing strategy selection and pairing review
@@ -130,6 +137,7 @@ M5  Local deployment and   ██████
 - [ ] Result entry and correction, with provisional standings clearly marked
 - [ ] Finalize Results with its irreversible-action confirmation (FR-6.15)
 - [ ] Clear errors and validation messages (NFR-2.4)
+- [ ] Qualifying pool screens for fields of more than 128: generate and review pools, drag fighters between pools, finalize pools, enter pool and tiebreak results, finalize pool results (FR-10.x)
 
 **Done when:** a full 20-fighter tournament can be run from the admin UI on a tablet, using manual pairing (scenario 10 and 13).
 
@@ -142,6 +150,7 @@ M5  Local deployment and   ██████
 - [ ] Printable bracket for each size (FR-9.5)
 - [ ] Live updates over SSE with automatic reconnect and resync (FR-7.x)
 - [ ] Round status shown to the audience; Draft rounds hidden
+- [ ] Qualifying pool view: pools with schedule, results, and standings; a pool page for each pool, usable on a phone (FR-10.11)
 - [ ] Accessibility pass: keyboard operation, screen reader labels, colour-independent status indicators (NFR-2.x)
 
 **Done when:** scenarios 5 and 8 pass, and a 128-fighter bracket stays usable on a phone and a tablet.
@@ -155,8 +164,8 @@ M5  Local deployment and   ██████
 - [ ] Load test with 200 simulated viewers on a local network (NFR-1.4)
 - [ ] Failure drills: kill the server mid-round, drop the Wi-Fi, restore from backup
 - [ ] Browser checks on current Chrome, Firefox, Safari, and Edge (C-2)
-- [ ] **Dry run:** run a mock Crown tournament with a realistic field (for example 40 to 50 fighters), with manual pairing and byes, ideally with a Minister of the Lists or experienced marshal as the operator
-- [ ] Operator guide and a one-page quick reference for marshals
+- [ ] **Dry run:** run a mock Crown tournament with a realistic field (for example 40 to 50 fighters), with manual pairing and byes, ideally with a Minister of the Lists as the operator
+- [ ] Operator guide and a one-page quick reference for the MOL
 
 **Done when:** the dry run completes from registration to champion with no manual workarounds, and the operator guide is signed off by the person who ran it.
 
@@ -179,8 +188,8 @@ M5  Local deployment and   ██████
 ## 5. Quality and success criteria
 
 **Correctness (most important)**
-- Every engine invariant holds in simulation for all sizes from 8 to 128
-- All 13 acceptance scenarios in REQUIREMENTS Section 10 pass
+- Every engine invariant holds in simulation for all sizes from 8 to 128, and for qualifying pools from 129 to 384
+- All 14 acceptance scenarios in REQUIREMENTS Section 10 pass
 - The dry run completes with no workarounds
 
 **Performance**
@@ -210,7 +219,8 @@ Estimates for one developer working with Bob, assuming roughly 20 to 30 focused 
 | M3 Admin UI | 1.5 to 2 weeks |
 | M4 Bracket view and live updates | 1 to 1.5 weeks |
 | M5 Local deployment and dry run | 1 to 1.5 weeks |
-| **Total** | **about 7 to 10 weeks** |
+| Qualifying pools (spread across M1 to M4, see below) | about 1 week |
+| **Total** | **about 8 to 11 weeks** |
 
 M1 carries the most uncertainty and the most value. If it overruns, shrink M4 (layout modes beyond a single scrollable view) rather than M1.
 
@@ -229,12 +239,13 @@ Development is the only significant cost. There are no hosting fees for the prim
 5. **Stack:** SQLite and SSE are recommendations. Confirm or substitute before M2.
 6. **Walkovers and voids (FR-4.8):** a loser's bracket match with one possible participant is a walkover, and with none is void. This is needed because byes produce no loser. Confirm the rule.
 7. **Definition of a round (FR-6.7):** a round is every match whose participants are known once the previous round is finalized (loser's round `k` is played in round `k + 1`), giving 8, 10, 12 and 14 rounds for the 16, 32, 64 and 128 brackets. Confirm this matches how Crown tournaments are run.
+8. **Qualifying pools (FR-10.x):** fields of more than 128 fight round robin pools that cut the field to exactly 128; the top 2 of each pool advance, and fighters who are cut are only listed as eliminated in qualifying. The default maximum field is 256 (hard limit 384). Confirm the tiebreak order (wins, then head-to-head, then sudden death) and whether the 129 to 192 range should use pools of 3 as designed.
 
 ---
 
 ## 8. Documents to align
 
-All design documents now match the v2.1 requirements. [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) (v3.0) and [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) (v3.0) were rewritten, and the earlier bye-pairing and 128-fighter documents were reviewed, their valid content merged into REQUIREMENTS and ARCHITECTURE, and the files moved to [archive/](archive/).
+All design documents now match the v2.2 requirements. [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) (v3.1) and [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) (v3.1) were rewritten, and the earlier bye-pairing and 128-fighter documents were reviewed, their valid content merged into REQUIREMENTS and ARCHITECTURE, and the files moved to [archive/](archive/). Version 2.2 adds qualifying pools for fields of more than 128.
 
 ---
 

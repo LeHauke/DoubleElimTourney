@@ -1,15 +1,16 @@
 # SCA Heavy Combat Tournament System
 ## Tournament Flow and Visual Diagrams
 
-**Version:** 3.0
+**Version:** 3.1
 **Date:** 2026-12-15
-**Aligned with:** [REQUIREMENTS.md](REQUIREMENTS.md) v2.1 and [ARCHITECTURE.md](ARCHITECTURE.md) v2.1
+**Aligned with:** [REQUIREMENTS.md](REQUIREMENTS.md) v2.2 and [ARCHITECTURE.md](ARCHITECTURE.md) v2.2
 
 This document is a visual companion to the requirements. If a diagram disagrees with REQUIREMENTS or ARCHITECTURE, those documents win.
 
 Rules these diagrams rely on:
 
 - Fields of 8 to 128 tournament fighters are padded to a bracket of 16, 32, 64, or 128. Smaller fields are out of scope.
+- Fields of more than 128 (default maximum 256, up to 384) first fight qualifying round robin pools that cut the field to exactly 128 (Section 11). The 128 bracket then has no byes.
 - A bye is always a pass. All byes occur in round 1, and no round 1 match is bye against bye.
 - Pairings are generated or built by hand as a **Draft**, then **finalized**. Results are recorded, then **finalized** again, which locks them and builds the next round.
 - A fighter is eliminated on a second loss. A one-loss fighter can win the loser's bracket and reach the Grand Finals.
@@ -22,6 +23,9 @@ Rules these diagrams rely on:
 stateDiagram-v2
     [*] --> Setup: Create tournament
     Setup --> Setup: Register fighters, set options
+    Setup --> Qualifying: More than 128 fighters, finalize pools
+    Qualifying --> Qualifying: Record pool bouts (Section 11)
+    Qualifying --> Setup: Finalize pool results, then set bracket options
     Setup --> InProgress: Finalize round 1
     InProgress --> InProgress: Play rounds (Section 2)
     InProgress --> Completed: Finalize results of the last round
@@ -123,7 +127,8 @@ flowchart TD
     Count -->|"17 to 32"| B32["32 bracket<br/>0 to 15 byes"]
     Count -->|"33 to 64"| B64["64 bracket<br/>0 to 31 byes"]
     Count -->|"65 to 128"| B128["128 bracket<br/>0 to 63 byes"]
-    Count -->|"More than 128"| Max["Error: maximum is 128"]
+    Count -->|"More than 128"| Pools["Qualifying pools first (Section 11),<br/>then a 128 bracket with 0 byes"]
+    Pools --> B128
     B16 --> Gen["Generate bracket graph<br/>and round 1 Draft"]
     B32 --> Gen
     B64 --> Gen
@@ -407,13 +412,18 @@ Rematches are flagged, never blocked.
 
 ## 7. Administrator and Spectator Workflows
 
-### 7.1 Administrator
+### 7.1 Administrator (Minister of the Lists)
+
+The administrator is the Minister of the Lists (MOL), who runs the tournament and keeps its records. The Crown and marshals give input, but the MOL operates the system.
 
 ```mermaid
 flowchart TD
     Start["Open admin UI, enter PIN"] --> Setup["Create tournament"]
     Setup --> Register["Register tournament fighters and bye fighters<br/>(name, precedence, Chivalry status)"]
-    Register --> Options["Choose pairing method, Grand Finals reset,<br/>bye shortage mode"]
+    Register --> Over{"More than 128 tournament fighters?"}
+    Over -->|Yes| Pools["Qualifying pools (Section 11)"]
+    Over -->|No| Options
+    Pools --> Options["Choose pairing method, Grand Finals reset,<br/>bye shortage mode"]
     Options --> Round1["Round 1 Draft generated or built by hand"]
     Round1 --> Loop["Round loop (Section 2)"]
     Loop --> Edit["Adjust pairings by drag and drop"]
@@ -545,6 +555,87 @@ Every result is committed before it is acknowledged, so a server restart loses n
 These are planning figures only. Ring assignment and scheduling are out of scope (REQUIREMENTS Section 7). Match counts include byes that are fought; unfought byes and bye-pairing matches reduce the total slightly.
 
 Performance targets and display modes by size are in REQUIREMENTS NFR-1.x and FR-9.3.
+
+---
+
+## 11. Qualifying Pools (More Than 128 Fighters)
+
+When more than 128 tournament fighters are registered, a qualifying round robin cuts the field to exactly 128 before round 1 (REQUIREMENTS Section 2.3.1, FR-10.x). The 128 bracket then has no byes. The default maximum field is 256; the administrator may raise it to 384.
+
+### 11.1 Pool layout
+
+Let N be the number of tournament fighters.
+
+| Fighters (N) | Pools | Who is in a pool | Who skips | Advance from each pool |
+|---|---|---|---|---|
+| 129 to 192 | N − 128 pools of 3 | The lowest-precedence 3 × (N − 128) fighters | The rest | Top 2 |
+| 193 to 255 | 64 pools of 3 and 4 | Everyone | Nobody | Top 2 |
+| 256 | 64 pools of 4 | Everyone | Nobody | Top 2 |
+| 257 to 319 | 64 pools of 4 and 5 | Everyone | Nobody | Top 2 |
+| 320 | 64 pools of 5 | Everyone | Nobody | Top 2 |
+| 321 to 384 | 64 pools of 5 and 6 | Everyone | Nobody | Top 2 |
+
+Each pool cuts the field by (pool size − 2), and the fighters who skip the pools plus 2 per pool always total 128.
+
+Examples:
+
+| Fighters | Pools | Fighters who skip | Advance | Qualifying bouts |
+|---|---|---|---|---|
+| 129 | 1 pool of 3 | 126 | 126 + 2 = 128 | 3 |
+| 150 | 22 pools of 3 | 84 | 84 + 44 = 128 | 66 |
+| 192 | 64 pools of 3 | 0 | 128 | 192 |
+| 230 | 38 pools of 4, 26 pools of 3 | 0 | 128 | 306 |
+| 256 | 64 pools of 4 | 0 | 128 | 384 |
+| 320 | 64 pools of 5 | 0 | 128 | 640 |
+| 384 | 64 pools of 6 | 0 | 128 | 960 |
+
+A pool of 3 has 3 bouts, 4 has 6, 5 has 10, and 6 has 15.
+
+### 11.2 Flow
+
+```mermaid
+flowchart TD
+    Reg["Registration complete,<br/>more than 128 tournament fighters"] --> Max{"Within the maximum field size?<br/>(default 256, up to 384)"}
+    Max -->|No| Rej["Rejected: show the maximum"]
+    Max -->|Yes| Lay["Compute pool layout (Section 11.1)"]
+    Lay --> Seed["Snake seed fighters into pools by precedence"]
+    Seed --> Draft["Pools in Draft, hidden from spectators<br/>Administrator may drag fighters between pools"]
+    Draft --> FinPools["Finalize pools<br/>(locks registration and membership,<br/>visible to spectators)"]
+    FinPools --> Bouts["Record pool bouts"]
+    Bouts --> Tie{"Tie for an advancing place?"}
+    Tie -->|Yes| SD["Sudden-death bout created,<br/>administrator records it"]
+    SD --> Tie
+    Tie -->|No| All{"Every pool resolved?"}
+    All -->|No| Bouts
+    All -->|Yes| FinRes["Finalize pool results<br/>(cannot be undone)"]
+    FinRes --> Adv["Top 2 of each pool advance<br/>Others listed as Eliminated in qualifying"]
+    Adv --> Entry["128 entrants: advancers plus fighters who skipped"]
+    Entry --> R1["Round 1 pairing (Section 4)<br/>Avoid pool-mates, warn if unavoidable"]
+    R1 --> Loop["Round loop (Section 2)"]
+
+    style FinRes fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style Adv fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
+    style Loop fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
+```
+
+### 11.3 Pool standings and tiebreaks
+
+1. Rank by number of wins.
+2. If two fighters are tied, the head-to-head result decides.
+3. A three-way tie (for example, 1-1-1 in a pool of 3), or any tie that spans the last advancing place, is settled by sudden-death bouts. The system creates them and the administrator records the results.
+4. Pool results never count as losses toward the two-loss rule.
+
+Pool schedules are arranged in rounds with each fighter in at most one bout per round: a pool of 3 has 3 rounds of 1 bout, a pool of 4 has 3 rounds of 2 bouts, a pool of 5 has 5 rounds of 2 bouts, and a pool of 6 has 5 rounds of 3 bouts. In a pool of 3, one fighter rests each round.
+
+### 11.4 Size and time
+
+| Fighters | Qualifying bouts | Bracket matches (with reset) | Total | 1 ring (6 min per bout) | 4 rings |
+|---|---|---|---|---|---|
+| 192 | 192 | 254 (255) | about 447 | about 45 hours | about 11 hours |
+| 256 | 384 | 254 (255) | about 639 | about 64 hours | about 16 hours |
+| 384 | 960 | 254 (255) | about 1,215 | about 122 hours | about 30 hours |
+
+The pool stage alone takes about 19, 38, and 96 hours on one ring (or about 5, 10, and 24 hours on four rings). These are planning figures only; ring assignment and scheduling are out of scope (REQUIREMENTS Section 7). They show why the default maximum is 256: the pool stage grows quickly beyond that (960 bouts at 384), and larger fields need many rings to finish in a day.
 
 ---
 
