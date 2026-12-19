@@ -67,7 +67,7 @@ The loss pool is simpler in structure and handles any field size without padding
 
 - A tournament format setting (`bracket` or `loss_pool`).
 - A pairing step that runs at the end of each round, not once at the start. It draws the next round from active fighters, applies the redraw rule, and picks the by-fight fighter.
-- Match rows created per round with no pointers, so the `matches` constraints about pointers and "byes only in round 1" must depend on the format.
+- Match rows created per round with no pointers, so the `matches` constraints about pointers and "fought byes and bye-pairings only in round 1" must depend on the format.
 - A standings view in place of the bracket tree.
 - The engine keeps its rules in pure TypeScript, so this is a second pairing and progression module behind the same interface. REQUIREMENTS Section 7 already lists other formats as out of scope; adding this one would be a scope change.
 

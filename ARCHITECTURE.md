@@ -1,9 +1,9 @@
 # SCA Heavy Combat Tournament System
 ## System Architecture Document
 
-**Version:** 2.2
-**Date:** 2026-12-15
-**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 targets local (laptop) deployment, adds manual pairing, and corrects bye and loser's bracket handling; v2.2 adds qualifying round robin pools for fields of more than 128
+**Version:** 2.4
+**Date:** 2026-12-19
+**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 targets local (laptop) deployment, adds manual pairing, and corrects bye and loser's bracket handling; v2.2 adds qualifying round robin pools for fields of more than 128; v2.3 clarifies bye wins, finite pool tiebreaks, round generation, acknowledgements, versioned concurrency, and HTTPS; v2.4 makes the Grand Finals reset mandatory (the final continues until one finalist has 2 losses) and forbids tied bouts (a double kill is re-run until a winner and loser are declared)
 
 ---
 
@@ -21,8 +21,8 @@ The system follows a modern web application architecture with real-time capabili
 └─────────────────────────────────────────────────────────────┘
                             │
                     ┌───────┴───────┐
-                    │   WebSocket   │
-                    │   Connection  │
+                    │ HTTPS: REST   │
+                    │ + SSE events  │
                     └───────┬───────┘
                             │
 ┌─────────────────────────────────────────────────────────────┐
@@ -65,16 +65,16 @@ These are the recommended choices for a locally hosted deployment (Section 10). 
 - **UI Components:** Tailwind CSS (Material UI or Carbon are acceptable alternatives)
 - **Drag and Drop:** dnd-kit (touch, keyboard, and screen reader support; see Section 3.1.4)
 - **Bracket Visualization:** custom SVG/HTML with CSS transforms for pan and zoom (`brackets-viewer.js` can serve as a reference)
-- **Real-time:** EventSource (Server-Sent Events) client; Socket.io-client remains an option
-- **Offline:** PWA service worker caches the app shell
+- **Real-time:** EventSource (Server-Sent Events) client for live spectator and admin updates; admin actions use REST
+- **Offline:** PWA service worker caches the app shell (HTTPS is required for a secure context)
 
 ### 2.2 Backend
 - **Runtime:** Node.js 22 LTS or newer with TypeScript
 - **Framework:** Express 5 (Fastify or Hono are acceptable alternatives)
-- **Real-time:** Server-Sent Events for spectators; WebSocket or plain REST posts for admin actions
-- **API Style:** RESTful, plus a real-time event stream
+- **Real-time:** Server-Sent Events for live updates to spectators and admin clients; REST for admin actions
+- **API Style:** RESTful, plus a Server-Sent Events stream
 - **Validation:** Zod
-- **Authentication:** per-tournament admin PIN or token (JWT optional)
+- **Authentication:** per-tournament admin PIN exchanged only over HTTPS for a Secure, HttpOnly session cookie or token (JWT optional); the PIN is stored hashed and never placed in a URL
 - **Bracket engine:** a pure TypeScript module with no database or HTTP dependencies, tested with property-based tests across every fighter count from 8 to 384 (the qualifying pool stage covers 129 to 384); `brackets-manager.js` is worth evaluating as a reference implementation
 
 ### 2.3 Database
@@ -117,20 +117,23 @@ AdminDashboard/
 │   ├── MatchResultForm
 │   └── RoundController
 └── TournamentControl/
-    ├── FinalizeRound               (finalizing round 1 starts the tournament; see 3.1.5)
-    ├── AdvanceRound                (generates the next round as a Draft)
-    └── CompleteTournament
+    ├── FinalizeRound               (freezes pairings and publishes the round; see 3.1.5)
+    ├── FinalizeResults             (locks results and generates the next round as a Draft)
+    └── CompleteTournament          (shown after the Grand Finals)
 ```
 
 #### 3.1.2 Bracket Visualization
 ```
 BracketView/
-├── WinnersBracket/
+├── WinnersBracket/                (all rounds for the bracket size)
+│   ├── RoundOf128Display
+│   ├── RoundOf64Display
+│   ├── RoundOf32Display
 │   ├── Sweet16Display
 │   ├── Elite8Display
 │   ├── SemiFinalsDisplay
 │   └── FinalsDisplay
-├── LosersBracket/
+├── LosersBracket/                 (all loser's bracket rounds for the bracket size)
 │   ├── LosersRounds
 │   └── LosersProgression
 ├── MatchCard/
@@ -164,8 +167,8 @@ The `PairingAdjustment` panel is shown for any round in **Draft** status, starti
 **Drag-and-drop mechanics (dnd-kit, which supports mouse, touch, and keyboard sensors; the native HTML5 API is not used because it does not work on touch devices):**
 - Dragging a slot reduces its opacity and sets `cursor: grabbing`.
 - Valid `DropTarget` slots highlight in blue while hovered; invalid targets (same match, same fighter) show a red border and reject the drop.
-- In manual pairing mode (FR-2.5), an **Unassigned** list sits beside the pairing list; fighters are dragged from it into empty slots or onto occupied slots (swapping the occupant back to the list). **Finalize Round** stays disabled until every slot is filled and no fighter appears twice.
-- On a successful drop the client dispatches an optimistic state update, then calls the server swap endpoint. On error, the optimistic update is rolled back.
+- In manual pairing mode (FR-2.5), an **Unassigned** list sits beside the pairing list; fighters are dragged from it into empty slots or onto occupied slots (swapping the occupant back to the list). **Finalize Round** remains available and shows any empty-slot or duplicate-fighter finding (along with rematch and bye warnings); the administrator must acknowledge each finding before pairings freeze (FR-2.5.3, FR-6.9).
+- On a successful drop the client dispatches an optimistic state update, then calls the server swap endpoint with the round's expected version. On error (including `409 STALE_STATE`), the optimistic update is rolled back and the client resynchronizes.
 
 **Keyboard accessibility (FR-2.4.11):**
 - Tab moves focus between fighter slots.
@@ -177,19 +180,21 @@ The `PairingAdjustment` panel is shown for any round in **Draft** status, starti
 - After each swap the client evaluates the updated pairings against match history already held in local state and renders a `RematchWarningBadge` on any match where both fighters have a prior head-to-head result in the current tournament.
 - The server also validates on `PUT /api/tournaments/:id/pairings/:matchId/swap` and returns a `rematchWarnings` array in the response.
 
-**Undo / Reset:**
-- Component state holds a single prior-pairing snapshot (last swap). "Undo" restores it without a server call by re-dispatching the inverse swap.
-- "Reset to Generated" calls `POST /api/tournaments/:id/pairings/generate` with the original strategy to restore server-authoritative pairings.
+**Undo / Reset / Concurrency:**
+- Each Draft round has a server-tracked pairing version. Swaps, assignments, undo, and reset send the expected version; a stale request returns `409 STALE_STATE` and the client resynchronizes over SSE. Every change is audit-logged.
+- "Undo" calls `POST /api/tournaments/:id/pairings/undo` with the round, change id, and expected version. The server reverses the most recent swap or assignment only if it has not been superseded by a later change; otherwise it returns `STALE_STATE`. Undo is single-level.
+- "Reset to Generated" calls `POST /api/tournaments/:id/pairings/reset` with the round and expected version. The server restores the pairing snapshot saved when the round was generated and clears undo history. It is disabled for a manual round built from an empty bracket with no generated snapshot.
+- The same version check applies to pool membership swaps (`FR-2.4.13`).
 
 #### 3.1.5 Round Finalization Flow
 
 Every round, starting with round 1, moves through a **Draft → Finalized → In progress → Completed** lifecycle (REQUIREMENTS FR-6.7 to FR-6.15; data model in 4.5).
 
 - **Draft:** the admin sees the pairings in the `PairingAdjustment` panel and can drag, swap, undo, or reset. The match result form is disabled. Spectators do not see the round.
-- **Finalize Round:** a single button in `AdjustmentToolbar`. The client shows any outstanding rematch or bye warnings and asks for acknowledgement; the server rejects the request if any slot is empty or any fighter appears twice. On success the pairings freeze, the scoring phase begins, and spectators can see the round.
+- **Finalize Round:** a single button in `AdjustmentToolbar`. The client shows any outstanding empty-slot, duplicate-fighter, rematch, or bye findings and asks for acknowledgement of each; acknowledgements are audit-logged. Empty-slot and duplicate-fighter acknowledgements are explicit overrides. Finalization is rejected while any finding is unacknowledged. On success the pairings freeze, the scoring phase begins, and spectators can see the round.
 - **Finalized, no results yet:** the round is not yet "open". The toolbar shows **Un-finalize** so pairings can be adjusted again.
 - **In progress:** the first recorded result opens the round and removes Un-finalize. Results are provisional and can be corrected; nothing downstream changes yet. Standings shown in this state are marked provisional.
-- **Finalize Results:** enabled once every match has a result. A confirmation dialog warns that the action cannot be undone. It locks the round's results, applies advancement and eliminations, and generates the next round as a Draft (or completes the tournament after the Grand Finals). The round is then **Completed**, and no function reopens it.
+- **Finalize Results:** enabled once every match has a result. A confirmation dialog warns that the action cannot be undone. It locks the round's results, applies advancement, drops, eliminations, and win/loss counts, and generates the next round as a Draft (or completes the tournament after the Grand Finals). The round is then **Completed**, and no function reopens it.
 
 ### 3.2 Backend Services
 
@@ -204,9 +209,7 @@ Every round, starting with round 1, moves through a **Draft → Finalized → In
 ```javascript
 class TournamentService {
   createTournament(settings)
-  startTournament(tournamentId)
-  advanceRound(tournamentId)
-  completeTournament(tournamentId)
+  completeTournament(tournamentId)   // internal, called by finalize-results
   getTournamentState(tournamentId)
   validateTournamentState(tournamentId)
 }
@@ -241,18 +244,23 @@ class FighterService {
 **Key Methods:**
 ```javascript
 class PairingService {
-  generateInitialPairings(fighters, byeFighters, strategy)
+  generateInitialPairings(fighters, byeFighters, strategy, seed)
   randomPairing(fighters)
   precedencePairing(fighters)
-  challengeInPairing(fighters, selections) // lowest precedence selects first, from the top half
+  challengeInPairing(fighters, selections) // lowest precedence selects first, from the top half; leftovers pair randomly, a bye only for an odd leftover
+  closeChallengePhase(fighters, seed)      // MOL closes the phase; leftovers pair randomly, bye only for an odd leftover
   manualPairing(fighters, assignments)     // Crown's choice: admin-assigned slots, validated on confirm
   calculateTargetBracketSize(fighterCount) // Determines 16/32/64/128
-  assignByes(fighters, bracketSize, strategy)   // all byes in round 1 (see 7.2)
+  assignByes(fighters, bracketSize, strategy)   // fought byes and bye-pairings in round 1 (see 7.2)
   resolveByeModes(recipients, byeFighters, onShortage)
   detectByeFighterShortage(tournamentFighters, byeFighters, targetSize)
   createByePairings(fighters, count, strategy)
   createRegularByeFights(fighters, byeFighters, count)
   generateNextRoundPairings(bracket, previousMatches)
+  swapPairingSlots(tournamentId, matchId, fromSlot, toMatchId, toSlot, expectedVersion)
+  assignPairingSlot(tournamentId, fighterId, matchId, slot, expectedVersion)
+  undoLastPairingChange(tournamentId, round, changeId, expectedVersion)
+  resetPairings(tournamentId, round, expectedVersion) // restores generatedSlots; disabled when none
   checkRematchNecessity(fighter1, fighter2, matchHistory)
 }
 ```
@@ -303,9 +311,9 @@ class MatchService {
 
 #### 3.2.6 Real-time Service
 **Responsibilities:**
-- Manage WebSocket connections
-- Broadcast tournament updates
-- Handle client subscriptions
+- Manage Server-Sent Events streams for spectators and admin clients
+- Broadcast tournament updates after commit
+- Handle client subscriptions and reconnect/resync
 - Ensure message delivery
 
 **Key Methods:**
@@ -313,7 +321,8 @@ class MatchService {
 class RealtimeService {
   broadcastMatchResult(tournamentId, matchResult)
   broadcastBracketUpdate(tournamentId, bracketData)
-  broadcastRoundAdvance(tournamentId, roundData)
+  broadcastRoundGenerated(tournamentId, roundData)
+  broadcastRoundStatus(tournamentId, roundData)
   subscribeToTournament(clientId, tournamentId)
   unsubscribeFromTournament(clientId, tournamentId)
 }
@@ -332,7 +341,7 @@ class RealtimeService {
 class QualifyingPoolService {
   calculatePoolLayout(fighterCount, maxFieldSize)   // pure; see 7.6
   generatePools(tournamentId)
-  swapPoolMembers(tournamentId, fighterA, fighterB)
+  swapPoolMembers(tournamentId, fighterA, fighterB, expectedVersion)
   finalizePools(tournamentId)
   recordPoolBoutResult(boutId, winnerId)
   calculateStandings(poolId)
@@ -357,9 +366,9 @@ class QualifyingPoolService {
     bracketSize: Integer (nullable), // 16, 32, 64, or 128; set when pairings are generated, locked when round 1 is finalized
     maxFieldSize: Integer,           // default 256, hard limit 384 (FR-10.2)
     poolStageStatus: Enum['none', 'draft', 'in_progress', 'completed'], // qualifying pools, only for fields of more than 128
-    byeShortageMode: Enum['pairing', 'unfought'], // when bye fighters run out (see 7.2)
-    grandFinalsReset: Boolean // true: one-loss finalist must win twice
-  }, // the display mode (full, focused, compact) is a UI decision derived from bracketSize
+    poolStageVersion: Integer,      // rises with every pool membership change; optimistic concurrency
+    byeShortageMode: Enum['pairing', 'unfought'] // when bye fighters run out (see 7.2)
+  }, // the display mode (full, focused, compact) is a UI decision derived from bracketSize; the Grand Finals reset is mandatory, not a setting (FR-4.7)
   createdAt: Timestamp,
   startedAt: Timestamp,
   completedAt: Timestamp,
@@ -402,14 +411,14 @@ class QualifyingPoolService {
   loserTo: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // null in loser's bracket (second loss eliminates)
   fighter1Id: UUID,
   fighter2Id: UUID,
-  winnerId: UUID (nullable),
+  winnerId: UUID (nullable),     // required when completed; must be one of the two fighters (no tie or draw, FR-6.16)
   loserId: UUID (nullable),
-  status: Enum['pending', 'in_progress', 'completed'],
+  status: Enum['pending', 'in_progress', 'completed'], // a double kill is not a result: the bout is re-run until a winner and loser are declared
   isByeFight: Boolean,           // True for a bout against a bye fighter, or an unfought bye (no bye fighter, auto-completed); the tournament fighter always advances. False for bye-pairing matches
   isByePairing: Boolean,         // True when two tournament fighters paired with both advancing (round 1 only)
   byeFighterId: UUID (nullable), // ID of bye fighter (null for bye-pairing and unfought byes)
   actualWinnerId: UUID (nullable), // Who actually won a fought bye or bye-pairing bout; for reference only
-  autoResolution: Enum['walkover', 'void'] (nullable), // loser's bracket match resolved without a bout (REQUIREMENTS FR-4.8)
+  autoResolution: Enum['walkover', 'void'] (nullable), // structural pass without a bout: one participant advances with no win recorded, or none advances (REQUIREMENTS FR-4.8)
   notes: String (nullable),
   completedAt: Timestamp (nullable),
   createdAt: Timestamp
@@ -435,6 +444,9 @@ Match history is not a stored model. It is a database view over completed matche
   tournamentId: UUID,             // with round, the key
   round: Integer,                 // matches Match.round; one record per round played together across both brackets
   status: Enum['draft', 'finalized', 'in_progress', 'completed'],
+  version: Integer,                          // pairing revision for optimistic concurrency (FR-2.4.13)
+  generatedSlots: JSON (nullable),           // saved original generated pairing for Reset to Generated
+  lastChangeId: UUID (nullable),             // id of the latest undoable swap/assignment; cleared by undo or reset
   finalizedAt: Timestamp (nullable),         // pairings frozen
   finalizedBy: String (nullable),            // admin label from the PIN/token session, also written to the audit log
   resultsFinalizedAt: Timestamp (nullable),  // results locked (FR-6.15)
@@ -524,152 +536,223 @@ POST   /api/tournaments
 GET    /api/tournaments/:id
 PUT    /api/tournaments/:id
 DELETE /api/tournaments/:id
-POST   /api/tournaments/:id/start
-POST   /api/tournaments/:id/advance-round
-POST   /api/tournaments/:id/complete
 GET    /api/tournaments/:id/state
 ```
+
+Tournament start and completion follow the round lifecycle: finalizing round 1 starts the tournament, and finalizing the last round's results completes it. There is no separate advance-round or start endpoint.
 
 ### 5.2 Fighter Endpoints
 
 ```
-POST   /api/tournaments/:tournamentId/fighters
-GET    /api/tournaments/:tournamentId/fighters
-GET    /api/tournaments/:tournamentId/fighters/:id
-PUT    /api/tournaments/:tournamentId/fighters/:id
-DELETE /api/tournaments/:tournamentId/fighters/:id
-PUT    /api/tournaments/:tournamentId/fighters/:id/seeding
+POST   /api/tournaments/:id/fighters
+GET    /api/tournaments/:id/fighters
+GET    /api/tournaments/:id/fighters/:fighterId
+PUT    /api/tournaments/:id/fighters/:fighterId
+DELETE /api/tournaments/:id/fighters/:fighterId
+PUT    /api/tournaments/:id/fighters/:fighterId/seeding
 ```
 
 ### 5.3 Bracket Endpoints
 
 ```
-GET    /api/tournaments/:tournamentId/bracket
-GET    /api/tournaments/:tournamentId/bracket/winners
-GET    /api/tournaments/:tournamentId/bracket/losers
-POST   /api/tournaments/:tournamentId/bracket/generate
-GET    /api/tournaments/:tournamentId/bracket/current-round
+GET    /api/tournaments/:id/bracket
+GET    /api/tournaments/:id/bracket/winners
+GET    /api/tournaments/:id/bracket/losers
+GET    /api/tournaments/:id/bracket/current-round
 ```
+
+The bracket graph is created by `POST /api/tournaments/:id/pairings/generate` (Section 5.5).
 
 ### 5.4 Match Endpoints
 
 ```
-POST   /api/tournaments/:tournamentId/matches
-GET    /api/tournaments/:tournamentId/matches
-GET    /api/tournaments/:tournamentId/matches/:id
-PUT    /api/tournaments/:tournamentId/matches/:id/result   (records or corrects a result; rejected with ROUND_NOT_FINALIZED or RESULTS_LOCKED)
-GET    /api/tournaments/:tournamentId/matches/active
-GET    /api/tournaments/:tournamentId/matches/history
+POST   /api/tournaments/:id/matches
+GET    /api/tournaments/:id/matches
+GET    /api/tournaments/:id/matches/:matchId
+PUT    /api/tournaments/:id/matches/:matchId/result   (records or corrects a decided result; winnerId must be a participant; rejected with ROUND_NOT_FINALIZED, RESULTS_LOCKED, or INVALID_WINNER; a double kill is re-run, not recorded — FR-6.16)
+GET    /api/tournaments/:id/matches/active
+GET    /api/tournaments/:id/matches/history
 ```
 
 ### 5.5 Pairing Endpoints
 
 ```
-POST   /api/tournaments/:tournamentId/pairings/generate
-POST   /api/tournaments/:tournamentId/pairings/challenges
-GET    /api/tournaments/:tournamentId/pairings/preview
-PUT    /api/tournaments/:tournamentId/pairings/swap     ← NEW
-PUT    /api/tournaments/:tournamentId/pairings/assign   ← NEW (manual pairing: unassigned list → slot)
-POST   /api/tournaments/:tournamentId/rounds/:round/finalize    ← NEW (freezes pairings, starts scoring phase; rejects if any slot is empty or duplicated; body lists acknowledged warnings)
-POST   /api/tournaments/:tournamentId/rounds/:round/unfinalize  ← NEW (back to Draft; rejected once any result is recorded)
-POST   /api/tournaments/:tournamentId/rounds/:round/finalize-results ← NEW (locks results, applies advancement, generates the next Draft; rejected with RESULTS_INCOMPLETE if any match lacks a result)
-GET    /api/tournaments/:tournamentId/rounds                    ← NEW (round statuses; spectators get finalized rounds only)
+POST   /api/tournaments/:id/pairings/generate
+POST   /api/tournaments/:id/pairings/challenges
+GET    /api/tournaments/:id/pairings/preview
+PUT    /api/tournaments/:id/pairings/:matchId/swap
+PUT    /api/tournaments/:id/pairings/assign              (manual pairing: unassigned list → slot)
+POST   /api/tournaments/:id/pairings/undo                (undo the most recent swap/assignment if not superseded)
+POST   /api/tournaments/:id/pairings/reset               (restore the saved generated snapshot; clears undo)
+POST   /api/tournaments/:id/rounds/:round/finalize       (freezes pairings and starts scoring; body lists all acknowledged findings)
+POST   /api/tournaments/:id/rounds/:round/unfinalize     (back to Draft; rejected once any result is recorded)
+POST   /api/tournaments/:id/rounds/:round/finalize-results (locks results, applies advancement/wins/losses, generates the next Draft; rejected with RESULTS_INCOMPLETE if any match lacks a result)
+GET    /api/tournaments/:id/rounds                       (round statuses; spectators get finalized rounds only)
 ```
 
 `GET .../pairings/preview` also returns a `byeShortage` object (`{ byesNeeded, byeFightersAvailable, byePairings, unfoughtByes }`) so the UI can show the shortage warning (REQUIREMENTS FR-3.5.1) before round 1 is finalized.
 
-**`PUT /api/tournaments/:tournamentId/pairings/swap`**
+**`PUT /api/tournaments/:id/pairings/:matchId/swap`**
 
-Atomically swaps two fighter slots across any two matches in the same Draft round.
+Atomically swaps two fighter slots across any two matches in the same Draft round. `:matchId` is the first match; the round's current pairing version is required.
 
 Request body:
 ```json
 {
-  "slotA": { "matchId": "uuid", "position": "fighter1" | "fighter2" },
-  "slotB": { "matchId": "uuid", "position": "fighter1" | "fighter2" }
+  "fromSlot": "fighter1" | "fighter2",
+  "toMatchId": "uuid",
+  "toSlot": "fighter1" | "fighter2",
+  "expectedVersion": 4
 }
 ```
 
 Response `200 OK`:
 ```json
 {
+  "version": 5,
+  "changeId": "uuid",
   "matches": [ <updated matchA>, <updated matchB> ],
   "rematchWarnings": [ { "matchId": "uuid", "fighter1Id": "uuid", "fighter2Id": "uuid" } ]
 }
 ```
 
-Validation errors (400):
+Validation errors (400 or 409):
 - `SAME_SLOT` — both slots refer to the same match position.
 - `SELF_PAIRING` — swap would result in a fighter facing themselves.
 - `ROUND_NOT_DRAFT` — the round is finalized or later; its pairings are frozen.
 - `DIFFERENT_ROUND_OR_BRACKET` — after round 1, swaps are limited to the same round and bracket (FR-6.14).
+- `STALE_STATE` (409) — `expectedVersion` does not match the round; the client resynchronizes (FR-2.4.13).
+
+**`POST /api/tournaments/:id/pairings/undo`** — body `{ "round": 2, "changeId": "uuid", "expectedVersion": 5 }`. Succeeds only if `changeId` identifies the round's latest swap or assignment and the version matches; returns the updated matches and version, or `409 STALE_STATE`. Undo is single-level.
+
+**`POST /api/tournaments/:id/pairings/reset`** — body `{ "round": 2, "expectedVersion": 5 }`. Restores the `generatedSlots` snapshot saved when the round was generated and clears the undo history; returns the updated matches and version, or `409 STALE_STATE`.
+
+**`POST /api/tournaments/:id/rounds/:round/finalize`** — body lists all acknowledged findings (`emptySlots`, `duplicateFighters`, `rematchWarnings`, `byeWarnings`). Finalization is rejected while any finding is unacknowledged; acknowledgements are written to `audit_log` (FR-6.9). Acknowledging an empty-slot or duplicate-fighter finding is an explicit override.
 
 ### 5.6 Qualifying Pool Endpoints
 
 Used only when more than 128 tournament fighters are registered (REQUIREMENTS FR-10.x).
 
 ```
-POST   /api/tournaments/:tournamentId/pools/generate              (builds pools, snake seeds, schedules; rejected with FIELD_TOO_LARGE above the maximum field size)
-GET    /api/tournaments/:tournamentId/pools                       (pools with members, schedules, standings; spectators only after pools are finalized)
-PUT    /api/tournaments/:tournamentId/pools/swap                  (move or swap fighters between pools while pools are in Draft; same validation style as pairings/swap)
-POST   /api/tournaments/:tournamentId/pools/finalize              (locks registration and membership; makes pools visible; pool results can then be recorded)
-PUT    /api/tournaments/:tournamentId/pools/bouts/:id/result      (records or corrects a pool bout; rejected with POOLS_NOT_FINALIZED or POOL_RESULTS_LOCKED)
-POST   /api/tournaments/:tournamentId/pools/tiebreaks             (creates the sudden-death bouts for any unresolved tie)
-POST   /api/tournaments/:tournamentId/pools/finalize-results      (rejected with POOL_TIES_UNRESOLVED or POOL_RESULTS_INCOMPLETE; sets advancing and cut fighters)
-PUT    /api/tournaments/:tournamentId/settings/max-field-size     (default 256, hard limit 384; locked once pools are finalized)
+POST   /api/tournaments/:id/pools/generate              (builds pools, snake seeds, schedules; rejected with FIELD_TOO_LARGE above the maximum field size)
+GET    /api/tournaments/:id/pools                       (pools with members, schedules, standings; spectators only after pools are finalized)
+PUT    /api/tournaments/:id/pools/swap                  (move or swap fighters between pools while pools are in Draft; version-checked; same validation style as pairings/swap)
+POST   /api/tournaments/:id/pools/finalize              (locks registration and membership; makes pools visible; pool results can then be recorded)
+PUT    /api/tournaments/:id/pools/bouts/:boutId/result  (records or corrects a decided pool bout; winnerId must be a participant; no tie or draw; rejected with POOLS_NOT_FINALIZED, POOL_RESULTS_LOCKED, or INVALID_WINNER — a double kill is re-run, FR-6.16)
+POST   /api/tournaments/:id/pools/tiebreaks             (creates the sudden-death bouts for any unresolved tie)
+POST   /api/tournaments/:id/pools/finalize-results      (rejected with POOL_TIES_UNRESOLVED or POOL_RESULTS_INCOMPLETE; sets advancing and cut fighters)
+PUT    /api/tournaments/:id/settings/max-field-size     (default 256, hard limit 384; locked once pools are finalized)
 ```
 
-Registering a fighter beyond `maxFieldSize` is rejected with `FIELD_TOO_LARGE`; the message names the maximum.
+Pool membership mutations send the current `poolStageVersion` and increment it on success; a stale request returns `409 STALE_STATE` (FR-2.4.13). Registering a fighter beyond `maxFieldSize` is rejected with `FIELD_TOO_LARGE`; the message names the maximum.
 
 ---
 
 ## 6. Real-time Events
 
-Event names and payloads below are transport-independent. Spectators receive them over Server-Sent Events; admin clients may send commands over REST or WebSocket. Clients that reconnect resynchronize from the latest tournament state.
+Event names and payloads below are transport-independent. Spectators and admin clients receive them over Server-Sent Events; admin clients send commands over REST (Section 5). Clients that reconnect resynchronize from the latest tournament state.
 
-### 6.1 Client → Server Events
+### 6.1 Admin Commands
 
-```javascript
-// Subscribe to tournament updates
-socket.emit('subscribe:tournament', { tournamentId })
-
-// Unsubscribe from tournament
-socket.emit('unsubscribe:tournament', { tournamentId })
-
-// Admin: Record match result
-socket.emit('match:result', { matchId, winnerId, notes })
+Commands are REST requests (Section 5); for example:
 ```
+PUT /api/tournaments/:id/matches/:matchId/result
+PUT /api/tournaments/:id/pairings/:matchId/swap
+```
+The server commits the change and then broadcasts the resulting events to all subscribed clients.
 
 ### 6.2 Server → Client Events
 
-```javascript
-// Match result recorded
-socket.on('match:completed', { matchId, winnerId, loserId, timestamp })
+Events are sent as Server-Sent Events (`event:` and `data:` lines):
 
-// Bracket updated
-socket.on('bracket:updated', { tournamentId, bracket })
+```text
+event: match:completed
+data: {"matchId":"...","winnerId":"...","loserId":"...","timestamp":"..."}
 
-// Round advanced
-socket.on('round:advanced', { tournamentId, newRound, matches })
+event: bracket:updated
+data: {"tournamentId":"...","bracket":{...}}
 
-// Round status changed (draft → finalized → in_progress → completed; completed means results are locked).
+event: round:generated
+data: {"tournamentId":"...","round":2,"matches":[...]}   // generated as a Draft after finalize-results
+
+event: round:status
+data: {"tournamentId":"...","round":2,"status":"finalized"}
+// draft -> finalized -> in_progress -> completed (completed means results are locked).
 // Spectators receive events for a round only once it is finalized (FR-6.13).
-socket.on('round:status', { tournamentId, round, status })
 
-// Tournament completed
-socket.on('tournament:completed', { tournamentId, championId })
+event: pairing:updated
+data: {"tournamentId":"...","round":2,"version":6}
+// admin clients only; carries the round version so a stale client resynchronizes
 
-// Fighter status changed
-socket.on('fighter:status', { fighterId, status, bracket })
+event: tournament:completed
+data: {"tournamentId":"...","championId":"..."}
 
-// Qualifying pools (more than 128 fighters). Spectators receive these only after the pools are finalized.
-socket.on('pool:bout-completed', { tournamentId, poolId, boutId, winnerId, loserId })
-socket.on('pool:stage-status', { tournamentId, status })   // draft → in_progress → completed
+event: fighter:status
+data: {"fighterId":"...","status":"...","bracket":"..."}
+
+event: pool:bout-completed
+data: {"tournamentId":"...","poolId":"...","boutId":"...","winnerId":"...","loserId":"..."}
+
+event: pool:stage-status
+data: {"tournamentId":"...","status":"in_progress"}
+// draft -> in_progress -> completed
+
+event: pool:updated
+data: {"tournamentId":"...","poolStageVersion":3}
+// admin clients only while pools are in draft; carries the pool stage version
 ```
+
+Qualifying pool events are sent only after the pools are finalized, except `pool:updated` (admin clients while editing draft pools). Pairing and pool update events carry the new round version or `poolStageVersion`, so clients can discard stale local state.
 
 ---
 
 ## 7. Algorithms
+
+### 7.0 Engine Boundary (pure functions)
+
+The `engine` package is pure. It has no database, HTTP, clock, or filesystem access. Randomness (random pairing, random bye recipients, random assignment within the unseeded group) is passed in as a seeded generator, so a test can reproduce any run.
+
+The engine works in one direction only:
+
+```
+EngineState + command  ->  { EngineState, EnginePlan }
+```
+
+- **`EngineState`** is an immutable snapshot: tournament settings, fighters, rounds, matches, match history, and pool data. It is plain data, not ORM entities.
+- **`EnginePlan`** is the list of changes the server must persist in one transaction: `matchUpdates`, `fighterUpdates`, `roundUpdates`, `insertedMatches`, and the real-time `events` to broadcast after commit. It also carries findings and warnings (empty slots, duplicate fighters, rematches, bye shortages, pool-mate pairings) for the UI.
+- The server validates the command, loads the snapshot, calls the engine, and applies the plan atomically. It never mutates tournament state outside a plan.
+
+The complete set of pure entry points:
+
+```typescript
+// Round 1 pairing and adjustment
+generateInitialPairings(state: EngineState, command: { strategy: 'random' | 'precedence' | 'challenge' | 'manual'; seed: number; assignments?: SlotAssignment[] }): EngineResult
+recordChallengeSelection(state: EngineState, selection: { selectingFighterId: string; selectedFighterId: string; enteredByAdmin?: boolean }): EngineResult
+closeChallengePhase(state: EngineState, command: { seed: number }): EngineResult  // leftover fighters pair randomly; bye only for an odd leftover
+swapPairingSlots(state: EngineState, command: { matchId: string; fromSlot: Slot; toMatchId: string; toSlot: Slot; expectedVersion: number }): EngineResult
+assignPairingSlot(state: EngineState, command: { fighterId: string; matchId: string; slot: Slot; expectedVersion: number }): EngineResult
+undoLastPairingChange(state: EngineState, command: { round: number; changeId: string; expectedVersion: number }): EngineResult  // latest swap/assignment only
+resetPairings(state: EngineState, command: { round: number; expectedVersion: number }): EngineResult  // restores generatedSlots; clears undo
+
+// Round lifecycle
+finalizeRound(state: EngineState, roundNumber: number, acknowledgements: FinalizeAcknowledgements): EngineResult
+unfinalizeRound(state: EngineState, roundNumber: number): EngineResult
+recordResult(state: EngineState, matchId: string, winnerId: string, notes?: string): EngineResult
+finalizeRoundResults(state: EngineState, roundNumber: number): EngineResult
+generateRound(state: EngineState, roundNumber: number): EngineResult
+resolveStructuralPasses(state: EngineState, roundNumber: number): EngineResult
+placeDropIns(state: EngineState, roundNumber: number): EngineResult
+
+// Qualifying pools (more than 128 fighters)
+generatePools(state: EngineState, command: { seed: number }): EngineResult
+swapPoolMembers(state: EngineState, command: { fighterIdA: string; fighterIdB: string; expectedVersion: number }): EngineResult
+finalizePools(state: EngineState): EngineResult
+recordPoolBoutResult(state: EngineState, boutId: string, winnerId: string): EngineResult
+createTiebreakBouts(state: EngineState, poolId: string): EngineResult  // finite single-elimination mini-brackets for ties spanning an advancing place
+finalizePoolResults(state: EngineState): EngineResult
+```
+
+`Slot` is `'fighter1' | 'fighter2'`. `FinalizeAcknowledgements` lists every finding the administrator acknowledged (empty slots, duplicate fighters, rematches, bye warnings). `EngineResult` is `{ state: EngineState, plan: EnginePlan }`. Version checks return a stale-state error rather than a plan. The algorithms in 7.4 and 7.5 are written as orchestration pseudocode for readability; the implementation keeps the rule logic in these pure functions and the transaction and broadcast in the server (Section 3.2).
 
 ### 7.1 Dynamic Bracket Size Calculation
 
@@ -691,7 +774,7 @@ function calculateTargetBracketSize(fighterCount) {
 }
 ```
 
-### 7.2 Bye Assignment (all byes in round 1)
+### 7.2 Bye Assignment (fought byes and bye-pairings in round 1)
 
 ```javascript
 // With at least bracketSize / 2 fighters, byes never exceed the number of round 1
@@ -707,10 +790,14 @@ function assignByes(fighters, bracketSize, strategy) {
   } else if (strategy === 'random') {
     recipients = shuffle([...fighters]).slice(0, byesNeeded);
   } else {
-    recipients = []; // challenge-in / manual: unpaired fighters or admin-chosen
+    recipients = []; // challenge-in pairs everyone (FR-2.3.1); manual: admin-chosen
   }
   return { recipients, byesNeeded };
 }
+
+// Challenge-in does not use this function to hand out byes. Every entrant is paired
+// (randomly for leftovers; one bye only if the count is odd). If the bracket is
+// under-filled, the empty round-1 positions become structural passes in later rounds (7.5).
 
 // A bye is always a pass. Decide how each bye is played:
 //   'fought'   - a bye fighter is available; the bout is fought (no extra rest
@@ -742,39 +829,65 @@ function resolveByeModes(recipients, byeFighters, onShortage /* 'pairing' | 'unf
 
 Winner's bracket pairings are fixed by bracket position and are never rearranged. Rematch avoidance applies only to where fighters who just lost in the winner's bracket are placed in loser's bracket drop-in rounds (REQUIREMENTS FR-5.4.1). It runs when the drop-in round is generated, once all inputs are known.
 
+Placement is solved as a **minimum-cost assignment**, not a rotation heuristic. For each drop-in and each waiting survivor slot, the cost is 1 if the two fighters have already met in the tournament and 0 otherwise. The engine finds a perfect matching with the lowest total cost using the Hungarian algorithm (O(n³); n is at most 64, so this is well under a millisecond). If a zero-rematch matching exists, it is found. A rematch is flagged only when every possible matching has at least one.
+
 ```javascript
-function placeDropIns(dropIns, survivorSlots, matchHistory) {
-  // dropIns: fighters who just lost in the winner's bracket
-  // survivorSlots: loser's bracket survivors already waiting, one per drop-in slot
-  const candidates = [dropIns, [...dropIns].reverse(), ...rotations(dropIns)];
-  let best = null;
+// dropIns: fighters who just lost in the winner's bracket
+// survivorSlots: waiting loser's bracket survivors, one per slot
+// Returns { placements, rematches }; rematches > 0 is flagged to the admin, never blocked.
+function assignDropIns(dropIns, survivorSlots, matchHistory) {
+  // A slot left empty by a walkover or void has no survivor; skip it here.
+  const slots = survivorSlots.filter(Boolean);
+  const n = Math.min(dropIns.length, slots.length);
 
-  for (const order of candidates) {
-    const rematches = survivorSlots.filter((slot, i) =>
-      hasMatchHistory(slot.fighterId, order[i].id, matchHistory)
-    ).length;
-    if (!best || rematches < best.rematches) best = { order, rematches };
-    if (rematches === 0) break;
-  }
-  return best; // rematches > 0: flag each one to the admin (FR-5.5), do not block
+  // cost[i][j] = 1 when dropIns[i] and slots[j] have already fought
+  const cost = dropIns.slice(0, n).map(dropIn =>
+    slots.slice(0, n).map(slot =>
+      hasMatchHistory(dropIn.id, slot.fighterId, matchHistory) ? 1 : 0
+    )
+  );
+
+  const assignment = minCostPerfectMatching(cost); // Hungarian algorithm
+  const placements = assignment.map((slotIndex, i) => ({
+    dropIn: dropIns[i],
+    slot: slots[slotIndex]
+  }));
+  const rematches = assignment.reduce(
+    (count, slotIndex, i) => count + cost[i][slotIndex], 0
+  );
+  return { placements, rematches };
 }
+```
 
+If walkovers or voids leave fewer survivors than drop-ins, the extra drop-ins are settled by the structural pass rules in 7.5; the engine never forces a rematch just to fill a slot. The assignment is deterministic for a given state and seed.
+
+```javascript
 function hasMatchHistory(fighter1Id, fighter2Id, history) {
   return history.some(match =>
-    (match.fighter1Id === fighter1Id && match.fighter2Id === fighter2Id) ||
-    (match.fighter1Id === fighter2Id && match.fighter2Id === fighter1Id)
+    (match.fighterAId === fighter1Id && match.fighterBId === fighter2Id) ||
+    (match.fighterAId === fighter2Id && match.fighterBId === fighter1Id)
   );
 }
 ```
 
 ### 7.4 Double Elimination Bracket Progression
 
-The full bracket graph (winner's bracket, loser's bracket, grand finals) is generated up front. Every match records where its winner and loser go (`winnerTo`, `loserTo`). A match is created before its participants are known, never on demand.
+The full bracket graph (winner's bracket, loser's bracket, grand finals) is generated up front. Every match records where its winner and loser go (`winnerTo`, `loserTo`). A match is created before its participants are known. There are three explicit exceptions:
+
+- A **bye-pairing** match collapses two round-1 positions into one match with two advancement pointers (`winnerTo`, `winnerTo2`). The two advancers are sent to different round-2 matches, so they do not meet again immediately. `TOURNAMENT_FLOW.md` Section 5.4 shows the wiring.
+- **Challenge-in** pairs every entrant, so round 1 can be under-filled: the empty positions have no match row, and the matches they feed resolve as structural passes in later rounds (7.5).
+- The **Grand Finals reset match** is inserted after GF1 whenever the one-loss finalist wins GF1; the reset is mandatory, not a setting. The Grand Finals continues until one finalist has 2 losses (FR-4.7).
+
+The functions below are orchestration pseudocode that shows the rules. The pure engine versions (Section 7.0) take an `EngineState` snapshot and return an `EnginePlan`; the server applies the plan in one transaction and then broadcasts events.
 
 Recording a result and applying its consequences are two separate steps. While a round is in progress its results are provisional and can be corrected. Nothing downstream is touched until the administrator finalizes the round's results, after which they are locked. This is because a correction after the next round exists could change every pairing below that point (REQUIREMENTS FR-6.6, FR-6.15).
 
 ```javascript
 // Step 1: record (or correct) a result. Affects only this match.
+// No bout or match ends in a tie or draw (FR-6.16). A double kill is not a
+// result: the bout is re-run until one fighter is declared winner and the
+// other loser. Nothing is recorded for the double kill itself (the re-run may
+// be noted in notes), and a double-kill entry is rejected.
 function recordResult(matchId, winnerId, notes) {
   const match = getMatch(matchId);
 
@@ -785,10 +898,14 @@ function recordResult(matchId, winnerId, notes) {
   const round = getRound(match.tournamentId, match.round);
   if (round.status === 'completed') throw new ApiError('RESULTS_LOCKED');
   if (round.status === 'draft') throw new ApiError('ROUND_NOT_FINALIZED');
+  if (winnerId !== match.fighter1Id && winnerId !== match.fighter2Id) {
+    throw new ApiError('INVALID_WINNER');            // includes any attempt to record a tie/draw
+  }
   if (round.status === 'finalized') setRoundStatus(round, 'in_progress');
 
   // A bye is always a pass: the tournament fighter advances with no loss,
   // whatever the bout outcome. The actual outcome is kept for reference.
+  // Win credit is applied at step 2. Bye fighters receive no wins or losses.
   if (match.isByeFight) {
     updateMatch(matchId, {
       winnerId: tournamentFighterOf(match), loserId: null,
@@ -823,42 +940,87 @@ function finalizeRoundResults(tournamentId, roundNumber) {
   transaction(() => {
     for (const match of matches) applyProgression(match);
     setRoundStatus(round, 'completed');              // results are now locked
-    if (isFinalRound(tournamentId, roundNumber)) {
-      completeTournament(tournamentId);
+    if (hasDeclaredChampion(tournamentId)) {
+      completeTournament(tournamentId);              // a finalist has 2 losses: set completed_at/status
     } else {
-      generateNextRoundDraft(tournamentId);          // Draft; also resolves structural passes (below)
-    }
+      generateNextRoundDraft(tournamentId);          // Draft; saves generatedSlots; resolves structural passes (below).
+    }                                                  // After GF1 won by the one-loss finalist, this is the reset round (one match)
   });
 }
 
 function applyProgression(match) {
   if (match.isByeFight) {
-    fillSlot(match.winnerTo, match.winnerId);        // no loss recorded
+    fillSlot(match.winnerTo, match.winnerId);        // fought or unfought bye
+    incrementWins(match.winnerId);                   // every bye for an entrant is a win; no loss
   } else if (match.isByePairing) {
     fillSlot(match.winnerTo, match.fighter1Id);
     fillSlot(match.winnerTo2, match.fighter2Id);
+    incrementWins(match.fighter1Id);                 // both get a win; no loss
+    incrementWins(match.fighter2Id);
+  } else if (match.autoResolution) {
+    if (match.autoResolution === 'walkover') {
+      fillSlot(match.winnerTo, match.winnerId);      // structural pass: no win or loss recorded
+    }
+    // void: nothing advances
   } else if (match.bracketType === 'winners') {
     fillSlot(match.winnerTo, match.winnerId);
+    incrementWins(match.winnerId);
     incrementLosses(match.loserId);
     fillSlot(match.loserTo, match.loserId);          // drops into a pre-built loser's bracket slot
   } else if (match.bracketType === 'losers') {
     fillSlot(match.winnerTo, match.winnerId);
-    eliminateFighter(match.loserId);                 // second loss
+    incrementWins(match.winnerId);
+    incrementLosses(match.loserId);                  // second loss
+    eliminateFighter(match.loserId);
   } else if (match.bracketType === 'grand_finals') {
-    handleGrandFinalsResult(match);                  // creates the reset match when the one-loss
-  }                                                  // fighter wins (if enabled)
+    incrementWins(match.winnerId);
+    incrementLosses(match.loserId);
+    handleGrandFinalsResult(match);                  // declares champion, or creates the reset match (below)
+  }
+}
+
+// FR-4.7: the Grand Finals continues until one finalist has 2 losses. The
+// reset is mandatory; there is no setting that skips it.
+function handleGrandFinalsResult(match) {
+  const loser = getFighter(match.loserId);
+  if (match.bracketRound === 1 && loser.losses === 1) {
+    // The one-loss finalist beat the undefeated champion in GF1. Both now
+    // have 1 loss, so the reset match (bracketRound 2) between the same two
+    // fighters is always created and becomes the next Draft round.
+    createGrandFinalsResetMatch(match);
+  } else {
+    // GF1 won by the undefeated champion, or any result of the reset match:
+    // the loser has a second loss and the winner is champion.
+    eliminateFighter(match.loserId);
+    setTournamentChampion(match.winnerId);
+  }
 }
 ```
 
-### 7.5 Structural Passes in the Loser's Bracket
+A double kill is never stored as a result: it is re-run, and only the decided outcome is recorded. The winner/loser pair drives win and loss credit exactly as in the table below.
 
-A bye in winner's round 1 produces no loser, so the loser's bracket slot it feeds is never filled (REQUIREMENTS FR-4.8). The bracket graph is built with every `loserTo` pointer in place; whether a slot will ever be filled is decided later, from the feeder matches.
+Win and loss credit is applied only at Finalize Results, for both brackets and every match type:
+
+| Situation | Winner / advancing fighter | Loser / other fighter |
+|---|---|---|
+| Regular bout (winner's or loser's bracket) | +1 win | +1 loss |
+| Grand Finals bout or reset bout | +1 win | +1 loss |
+| Fought bye | Tournament fighter: +1 win, no loss; actual bout outcome stored for reference only | Bye fighter: no win or loss |
+| Unfought bye | Tournament fighter: +1 win, no loss | — |
+| Bye-pairing | Both tournament fighters: +1 win each, no loss | — |
+| Walkover or void | No win or loss | No win or loss |
+
+Bye fighters are non-entrants: they never advance and receive no wins or losses in any situation. A regular loser in the winner's bracket takes a first loss and drops; a loser's bracket loser takes a second loss and is eliminated.
+
+### 7.5 Structural Passes
+
+A bye in winner's round 1 produces no loser, so the loser's bracket slot it feeds is never filled. Challenge-in can also under-fill winner's round 1, so some winners' bracket slots are never filled (REQUIREMENTS FR-2.3.1, FR-3.6, FR-4.8). The bracket graph is built with every `winnerTo`/`loserTo` pointer in place; whether a slot will ever be filled is decided later, from the feeder matches.
 
 ```javascript
 // Called while generating a round's Draft, after the previous round's results were applied.
 function resolveStructuralPasses(tournamentId, roundNumber) {
   const matches = getRoundMatches(tournamentId, roundNumber)
-    .filter(m => m.bracketType === 'losers');
+    .filter(m => m.bracketType === 'winners' || m.bracketType === 'losers');
 
   for (const match of matches) {                     // a pass resolved now is settled input for later rounds
     const feeders = getFeeders(match);               // matches whose winnerTo, winnerTo2, or loserTo point at this match
@@ -880,7 +1042,7 @@ function resolveStructuralPasses(tournamentId, roundNumber) {
 }
 ```
 
-Walkovers and voids are created already completed, so they never block finalizing a round or finalizing results. They are excluded from match history (they are not bouts) and are drawn as passes in the bracket view. Winner's bracket matches after round 1 always have two participants, so this applies to the loser's bracket only.
+Walkovers and voids are created already completed, so they never block finalizing a round or finalizing results. They are excluded from match history (they are not bouts) and are drawn as passes in the bracket view. In a full winners' bracket after round 1 every match has two participants, so passes occur there only when challenge-in under-fills round 1. A missing feeder position (an empty round-1 slot) is a settled empty, not an unknown match.
 
 ### 7.6 Qualifying Pools (More Than 128 Fighters)
 
@@ -924,8 +1086,8 @@ Steps:
 
 1. **Choose the pooled fighters.** For 129 to 192 fighters, the pooled fighters are the lowest-precedence `3 × (N − 128)`; everyone else skips. For 193 or more, everyone is pooled. Unseeded fighters count as lowest precedence, ordered randomly.
 2. **Snake seed.** Sort the pooled fighters by precedence and deal them across the pools as 1 to P, then P to 1, and so on, skipping a pool once it is full. Each pool gets a similar spread of strong and weak fighters.
-3. **Generate the schedule.** Use the circle method for each pool: pools of 4 and 6 give `n − 1` rounds of `n / 2` bouts, and pools of 3 and 5 add a bye slot so one fighter rests each round. Every pair meets once and a fighter is in at most one bout per pool round.
-4. **Standings.** Rank by wins, then head-to-head between exactly two tied fighters. A three-way tie, or a tie across the last advancing place, creates tiebreak bouts (`bout_type = 'tiebreak'`): one sudden-death bout for two tied fighters, or a sudden-death round robin among three tied fighters, repeated until the order is decided. Finalizing pool results is rejected with `POOL_TIES_UNRESOLVED` while any tie remains.
+3. **Generate the schedule.** Use the circle method for each pool: pools of 4 and 6 give `n - 1` rounds of `n / 2` bouts, and pools of 3 and 5 add a bye slot so one fighter rests each round. Every pair meets once and a fighter is in at most one bout per pool round. A pool bout that ends in a double kill is not recorded: it is re-run until a winner and loser are declared (FR-6.16).
+4. **Standings.** These are pool standings only; bracket matches always have a winner and a loser. Rank by wins, then head-to-head between exactly two tied fighters. Any tie among three or more fighters, or any tie spanning the last advancing place (including four or more tied fighters in pools of 4 to 6), creates tiebreak bouts (`bout_type = 'tiebreak'`) as one finite single-elimination mini-bracket: every tied fighter enters, ordered by precedence (random for unseeded fighters), with byes to the highest precedence as needed. It finishes in at most `k − 1` bouts for `k` tied fighters; the finalists take two tied advancing places, or the winner takes one. Ties that do not affect an advancing place need no extra bouts and are ordered by precedence (random for unseeded) for `final_rank`. Tiebreak bouts are excluded from pool standings and never count as bracket losses. Finalizing pool results is rejected with `POOL_TIES_UNRESOLVED` while any tie remains.
 5. **Advance.** Finalizing pool results writes `final_rank` and `advanced`, sets cut fighters to `eliminated_in_qualifying`, and returns the 128 entrants: the 2 advancers from each pool plus the fighters who skipped. Pool results never change `wins` or `losses`.
 6. **Round 1 pairing.** The normal pairing strategies run on the 128 entrants with an extra rule: when a choice exists, do not pair two fighters from the same pool (the `pool-mates` check in `checkRematchNecessity`). Unavoidable or manual pool-mate pairings are warnings, never blocked.
 
@@ -935,10 +1097,13 @@ Test invariants: the number of entrants always equals exactly 128, the largest a
 
 ## 8. Security Considerations
 
-### 8.1 Authentication & Authorization
-- Admin endpoints require the per-tournament admin PIN/token (or JWT)
-- Spectator endpoints are read-only, no authentication required
-- Rate limiting on all endpoints
+Admin access is protected by a per-tournament PIN (stored hashed). All network traffic is served over HTTPS on the local network using a locally generated certificate or local CA whose trust is installed on the admin devices during deployment; plain HTTP only redirects to HTTPS (NFR-4.4). Spectator pages are read-only.
+
+### 8.1 Authentication & Sessions
+- Admin endpoints require a session obtained by submitting the per-tournament admin PIN by POST over HTTPS; the PIN is never placed in a URL or query string
+- On success the server issues a Secure, HttpOnly, SameSite session cookie (or token); sessions expire, and logout invalidates them
+- PIN attempts and session use are rate-limited to resist guessing
+- Spectator endpoints are read-only and need no authentication
 - CORS configuration for allowed origins
 
 ### 8.2 Data Validation
@@ -946,12 +1111,12 @@ Test invariants: the number of entrants always equals exactly 128, the largest a
 - Sanitization of user-provided data
 - Tournament state validation before operations
 - Match result validation (winner must be participant)
+- Expected pairing or pool version checked on every mutation; stale requests return `409 STALE_STATE` and change nothing (FR-2.4.13)
 
-### 8.3 WebSocket Security
-- Authentication for admin WebSocket connections
-- Message validation and sanitization
-- Connection rate limiting
-- Automatic disconnection of idle connections
+### 8.3 SSE Stream Security
+- The event stream is read-only, served over the same HTTPS origin, and never accepts state changes
+- Spectators receive no Draft-round data (FR-6.13); any admin-scoped events use the same session cookie/token as admin REST calls
+- Connection attempts are rate-limited and idle connections are closed; clients reconnect with backoff and resynchronize from a state snapshot
 
 ---
 
@@ -997,7 +1162,7 @@ The primary deployment is a single local laptop (or similar device) that runs th
 │  ┌───────────────────────────────────────┐  │
 │  │  Node.js process                      │  │
 │  │  - REST API                           │  │
-│  │  - Real-time channel (SSE/WebSocket)  │  │
+│  │  - Real-time channel (SSE) over HTTPS │  │
 │  │  - Static web UI (PWA)                │  │
 │  └───────────────────┬───────────────────┘  │
 │                      │                      │
@@ -1017,10 +1182,11 @@ The primary deployment is a single local laptop (or similar device) that runs th
 
 ### 10.1 Operations
 - Start with a single command (or a packaged executable / Docker image); one process, one database file
+- **HTTPS on the local network:** the server presents a locally generated certificate or local CA, and its trust is installed on the admin devices during deployment. Plain HTTP redirects to HTTPS. The admin PIN is submitted only over HTTPS and exchanged for a Secure, HttpOnly, SameSite session cookie or token (NFR-4.4)
 - Every recorded result is committed to SQLite (WAL mode) before it is acknowledged (NFR-3.2)
 - The database file is copied to a second location after every result (for example a USB drive, or cloud storage when internet is available)
 - The admin UI is protected by a per-tournament admin PIN or token; spectator pages are read-only
-- The web UI is installable as a PWA so the app shell loads even if the server briefly restarts
+- The web UI is installable as a PWA from the trusted HTTPS secure context, so the app shell loads even if the server briefly restarts
 
 ### 10.2 Optional hosted deployment
 Hosting in the cloud is not a requirement. If it is added later, the same application can run on one small server; swap SQLite for PostgreSQL 17+ through the ORM, and add Redis, replicas, or a worker only if measurements show a need.

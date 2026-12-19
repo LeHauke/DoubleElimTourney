@@ -5,7 +5,7 @@ A tournament management system for SCA (Society for Creative Anachronism) heavy 
 It is designed to run on **a single laptop** at the event, run by the Minister of the Lists (MOL) and serving spectators' phones over a local network. No internet connection is needed.
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/docs-v2.2-green.svg)](REQUIREMENTS.md)
+[![Version](https://img.shields.io/badge/docs-v2.4-green.svg)](REQUIREMENTS.md)
 [![Status](https://img.shields.io/badge/status-planning%20complete%2C%20no%20code%20yet-yellow.svg)](DEVELOPMENT_PLAN.md)
 
 > **Status:** requirements, architecture, and the development plan are complete. Implementation has not started, so there is nothing to install or run yet. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
@@ -31,9 +31,9 @@ It is designed to run on **a single laptop** at the event, run by the Minister o
 1. **Register fighters.** Enter tournament fighters (with name, optional precedence, Chivalry status, notes) and, if available, bye fighters.
 2. **Fighters over 128?** Run the qualifying round robin pools first (see below); they cut the field to exactly 128.
 3. **Pick a pairing method** for round 1. The system chooses the bracket size (16, 32, 64, or 128) and works out how many byes are needed.
-4. **Review and adjust pairings** by dragging fighters between match slots. Rematches and bye placements are flagged, and every change can be undone.
+4. **Review and adjust pairings** by dragging fighters between match slots. Rematches and bye placements are flagged, and the most recent manual change can be undone or the pairings reset to the generated snapshot. Changes from two admin devices are version-checked, so a stale change is rejected and resynchronized.
 5. **Finalize the round.** This freezes the pairings and starts scoring. Spectators see the round only from this point.
-6. **Score the round.** The first recorded result opens the round. Results stay correctable until the next step.
+6. **Score the round.** The first recorded result opens the round. Every match has a declared winner and loser; a double kill (tie) is re-run rather than recorded. Results stay correctable until the next step.
 7. **Finalize the results.** This locks the round's results, advances fighters, drops losers to the loser's bracket, eliminates anyone with a second loss, and generates the next round as a draft.
 8. **Repeat** through the winner's bracket, loser's bracket, and Grand Finals until a champion is declared.
 
@@ -49,17 +49,17 @@ Finalized results cannot be reopened, because a correction could change every pa
 |---|---|
 | **Random** | Fighters are shuffled and paired; byes go to random fighters. Re-randomize before finalizing. |
 | **Precedence** | Highest seed against lowest (1 v N, 2 v N−1); top seeds get the byes. |
-| **Challenge-in** | In order of precedence, starting with the lowest, each fighter chooses an opponent from the top half. |
+| **Challenge-in** | In order of precedence, starting with the lowest, each fighter chooses an opponent from the top half. Leftovers pair randomly; a bye is used only for an odd leftover. |
 | **Manual (Crown's choice)** | The MOL builds pairings by hand, as the Crown directs, dragging fighters from an Unassigned list into match slots. |
 
 Every method produces pairings that can be adjusted by drag-and-drop (mouse, touch, or keyboard) until the round is finalized.
 
 ### Byes
 
-- A bye is **always a pass**: the fighter advances with no loss, whatever happens.
-- A **fought bye** is a real bout against a designated bye fighter, so the fighter gets no extra rest compared with others. The outcome is recorded for reference only.
-- If bye fighters run out, the system either **pairs two bye recipients** (they fight and both advance) or gives an **unfought pass**, as you choose.
-- All byes happen in round 1.
+- A bye is **always a pass**: the tournament fighter advances with no loss and is **credited with a win**, whether the bye is fought or unfought.
+- A **fought bye** is a real bout against a designated bye fighter, so the fighter gets no extra rest compared with others. The tournament fighter still gets the win; the actual outcome of the decided bout is recorded for reference only (a double kill is re-run).
+- If bye fighters run out, the system either **pairs two bye recipients** (they fight and both advance, each with a win) or gives an **unfought pass** (also a win), as you choose. Bye fighters never advance and receive no wins or losses.
+- Fought byes and bye-pairings happen in round 1. Challenge-in pairs everyone; if that under-fills the bracket, the empty positions become structural passes in later rounds.
 
 ### Double elimination bracket
 
@@ -67,7 +67,8 @@ Every method produces pairings that can be adjusted by drag-and-drop (mouse, tou
 - Fields of more than 128 (default maximum 256, up to 384) first fight **qualifying round robin pools** that cut the field to exactly 128, so the bracket has no byes. The top 2 of each pool advance, and fighters who are cut are listed as eliminated in qualifying.
 - Winner's bracket plus loser's bracket (2 × (n − 1) rounds for n winner's rounds), then Grand Finals.
 - A fighter with one loss can win the loser's bracket and reach the Grand Finals; a second loss eliminates.
-- Grand Finals bracket reset (the one-loss finalist must win twice) is a setting, on by default.
+- Grand Finals continue until one finalist has 2 losses: if the one-loss finalist wins the first match, a bracket-reset match between the same two fighters is always played. The reset is mandatory, not a setting.
+- No bout or match can end in a tie or draw. A double kill (both fighters land a killing blow) is re-run until one fighter is declared the winner and the other the loser; this applies to every bracket, Grand Finals, fought-bye, and qualifying pool bout.
 - Rematches are avoided where possible when dropped fighters are placed in the loser's bracket, and flagged where unavoidable.
 
 ### Running and viewing
@@ -86,18 +87,18 @@ Every method produces pairings that can be adjusted by drag-and-drop (mouse, tou
 
 | Document | Description |
 |---|---|
-| [REQUIREMENTS.md](REQUIREMENTS.md) | Functional and non-functional requirements, glossary, and 14 acceptance scenarios (v2.2) |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture, stack, components, data models, API, algorithms, deployment (v2.2) |
-| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Milestones, risks, quality criteria, estimates, and open decisions (v2.1) |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | Functional and non-functional requirements, glossary, and 14 acceptance scenarios (v2.4) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture, stack, components, data models, API, algorithms, deployment (v2.4) |
+| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Milestones, risks, quality criteria, estimates, and recorded decisions (v2.4) |
 
 ### Design documents
 
-Where these disagree with the core documents, the core documents win. [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) Section 8 lists what still needs updating.
+Where these disagree with the core documents, the core documents win.
 
 | Document | Description |
 |---|---|
-| [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) | Flow diagrams: round lifecycle, bracket structure for each size, bye handling, Grand Finals, admin workflow, qualifying pools (v3.1, aligned with v2.2) |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | SQLite database design (v3.1) |
+| [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) | Flow diagrams: round lifecycle, bracket structure for each size, bye handling, Grand Finals, admin workflow, qualifying pools (v3.3, aligned with v2.4) |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | SQLite database design (v3.3, aligned with v2.4) |
 
 The superseded team-based plan, and the earlier bye-pairing and 128-fighter documents, are kept in [archive/](archive/) for reference.
 
@@ -113,7 +114,7 @@ The working defaults are below (see [ARCHITECTURE.md](ARCHITECTURE.md) Section 2
 | Bracket engine | Pure TypeScript package, no database or HTTP dependencies |
 | Server | Node.js 22 LTS, Express 5, Zod |
 | Database | SQLite (single local file), Prisma or Drizzle |
-| Real-time | Server-Sent Events for spectators |
+| Real-time | Server-Sent Events; REST for admin actions |
 | Web UI | React 19, Vite, TanStack Query, Zustand, Tailwind CSS, installable as a PWA |
 | Drag and drop | dnd-kit |
 | Tests | Vitest, fast-check, Playwright |
@@ -141,17 +142,17 @@ None of these packages exist yet. Setup and run instructions will be added when 
 
 Correctness matters most, since a wrong pairing can affect a Crown Tournament. The bracket engine is built and tested first:
 
-- Property-based tests for every field size from 8 to 128 (one champion, nobody with more than two losses, no fighter in two matches, byes never meet, no avoidable rematches), and for qualifying pools from 129 to 384 (exactly 128 advance, every pair fights once)
+- Property-based tests for every field size from 8 to 128 (one champion, nobody with more than two losses, no fighter in two matches, no completed match without a decided winner and loser, byes never meet, no avoidable rematches, and the Grand Finals plays the reset whenever the one-loss finalist wins the first match), and for qualifying pools from 129 to 384 (exactly 128 advance, every pair fights once)
 - Simulated full tournaments with random results
 - A hand-worked 16-fighter example checked against the engine
-- Acceptance scenarios in [REQUIREMENTS.md](REQUIREMENTS.md) Section 10, including manual pairing, fought byes, loser's bracket structure, and round finalization
-- A full dry run of a realistic Crown-sized tournament before first use
+- Acceptance scenarios in [REQUIREMENTS.md](REQUIREMENTS.md) Section 10, including manual pairing, challenge-in under-fill, fought byes, loser's bracket structure, finalization acknowledgements, pool tiebreaks, and double-kill re-runs
+- A full dry run of a realistic 40-50 fighter Crown tournament, plus full-scale deployed-stack rehearsals of a 128-fighter bracket and a pooled field over 128 (including a tiebreak), before first use
 
 ---
 
 ## Roadmap
 
-**Version 2.x (in planning):** the system described above, delivered in the six milestones of [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) (setup, bracket engine, server, admin UI, bracket view, local deployment and dry run).
+**Version 2.x (planned, not started):** the system described above, delivered in the six milestones of [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) (setup, bracket engine, server, admin UI, bracket view, local deployment and dry run).
 
 **Possible later work** (out of scope for now; see REQUIREMENTS Section 7): other tournament formats, multi-tournament support, scheduling, results export, and a hosted deployment.
 

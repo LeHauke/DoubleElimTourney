@@ -1,21 +1,23 @@
 # SCA Heavy Combat Tournament System
 ## Database Schema Design
 
-**Version:** 3.1
-**Date:** 2026-12-15
+**Version:** 3.3
+**Date:** 2026-12-19
 **Database:** SQLite 3.45 or later (single local file, WAL mode)
-**Aligned with:** [REQUIREMENTS.md](REQUIREMENTS.md) v2.2 and [ARCHITECTURE.md](ARCHITECTURE.md) v2.2
+**Aligned with:** [REQUIREMENTS.md](REQUIREMENTS.md) v2.4 and [ARCHITECTURE.md](ARCHITECTURE.md) v2.4
 
 This replaces the earlier PostgreSQL design. The main changes:
 
 - SQLite instead of PostgreSQL. No JSONB, UUID defaults, stored functions, or triggers.
 - **Business rules live in the bracket engine, not in the database.** The database enforces structure (types, keys, valid combinations); the engine enforces tournament rules (who advances, when a round may be finalized).
-- New `rounds` table for the round lifecycle (Draft, Finalized, In progress, Completed).
+- New `rounds` table for the round lifecycle (Draft, Finalized, In progress, Completed), with a pairing version and saved generated-pairing snapshot for Reset to Generated.
 - Matches carry their bracket graph (`winner_to`, `winner_to2`, `loser_to`) and support empty slots, because the whole bracket is built up front.
-- Bye handling follows REQUIREMENTS FR-3: a bye is always a pass, all byes are in round 1, and bye-pairing matches advance both fighters.
-- Walkover and void matches in the loser's bracket (FR-4.8).
+- Bye handling follows REQUIREMENTS FR-3: a bye is always a pass, fought byes and bye-pairings are in round 1, and bye-pairing matches advance both fighters. Challenge-in can under-fill round 1; the empty positions resolve as structural passes in later rounds.
+- Structural passes (walkovers and voids) can occur in either bracket when under-filled (FR-4.8).
 - New `challenge_selections` and `audit_log` tables. `match_history` is now a view.
 - v3.1: qualifying pools for fields of more than 128 (`qualifying_pools`, `pool_members`, `pool_bouts`, and new `tournaments` and `fighters` columns and values).
+- v3.2: rounds gain `version`, `generated_slots`, and `last_change_id` for server-authoritative optimistic concurrency and Undo/Reset; `tournaments` gains `pool_stage_version`; finalize acknowledgements, Undo, and Reset are audit-logged; pool tiebreaks use a finite mini-bracket.
+- v3.3: removes `grand_finals_reset` (the Grand Finals reset match is mandatory whenever the one-loss finalist wins GF1, FR-4.7); there is no tie or draw state — a completed bout or match always stores a decided winner and loser, and a double kill is re-run (FR-6.16).
 - Tournament settings are real columns instead of a JSON blob.
 
 ---
@@ -47,7 +49,7 @@ erDiagram
 | `qualifying_pools` | Qualifying round robin pools, used only for fields of more than 128 |
 | `pool_members` | Which fighter is in which pool, their final rank, and whether they advanced |
 | `pool_bouts` | Round robin and tiebreak bouts within pools (separate from `matches`) |
-| `rounds` | Round status and finalization record |
+| `rounds` | Round status, pairing version, saved generated snapshot, Undo pointer, and finalization record |
 | `matches` | Every match in the bracket, including empty future ones |
 | `match_history` (view) | Completed bouts between two tournament fighters, for rematch checks |
 | `audit_log` | Append-only record of administrative actions |
@@ -101,10 +103,11 @@ CREATE TABLE tournaments (
                       CHECK (pool_stage_status IN ('none', 'draft', 'in_progress', 'completed')),
                       -- none = not needed or not yet generated; draft = pools can be edited;
                       -- in_progress = pools finalized, results being recorded; completed = pool results finalized
+    pool_stage_version INTEGER NOT NULL DEFAULT 0 CHECK (pool_stage_version >= 0),  -- rises with every pool membership change; optimistic concurrency
 
     bye_shortage_mode TEXT NOT NULL DEFAULT 'pairing'
                       CHECK (bye_shortage_mode IN ('pairing', 'unfought')),
-    grand_finals_reset INTEGER NOT NULL DEFAULT 1 CHECK (grand_finals_reset IN (0, 1)),
+    -- the Grand Finals reset is mandatory and not stored as a setting (FR-4.7)
 
     -- Access: a per-tournament admin PIN or token (store a hash, never the PIN)
     admin_token_hash  TEXT NOT NULL,
@@ -157,7 +160,7 @@ CREATE TABLE fighters (
     UNIQUE (tournament_id, name COLLATE NOCASE),
 
     CONSTRAINT valid_fighter_state CHECK (
-        (fighter_type = 'bye'        AND status = 'bye'        AND current_bracket = 'none' AND losses = 0) OR
+        (fighter_type = 'bye'        AND status = 'bye'        AND current_bracket = 'none' AND wins = 0 AND losses = 0) OR
         (fighter_type = 'tournament' AND status = 'active'     AND current_bracket IN ('winners', 'losers')) OR
         (fighter_type = 'tournament' AND status = 'eliminated' AND current_bracket = 'eliminated' AND losses = 2) OR
         (fighter_type = 'tournament' AND status = 'eliminated_in_qualifying' AND current_bracket = 'eliminated' AND wins = 0 AND losses = 0) OR
@@ -170,7 +173,7 @@ CREATE INDEX idx_fighters_tournament_type ON fighters (tournament_id, fighter_ty
 
 `fighter_number` is assigned by the application inside the registration transaction (`MAX(fighter_number) + 1` for the tournament).
 
-`wins` and `losses` are changed only when a round's results are finalized (FR-6.15), together with advancement and eliminations, never while results are provisional. Qualifying pool bouts never change them (FR-10.8); a fighter cut in the pools has status `eliminated_in_qualifying` and zero wins and losses.
+`wins` and `losses` are changed only when a round's results are finalized (FR-6.15), together with advancement and eliminations, never while results are provisional. A regular bout or Grand Finals bout credits the winner with +1 win and the loser with +1 loss. Every bye for a tournament fighter (fought, unfought, or bye-pairing) credits +1 win and no loss; bye fighters never receive wins or losses. Walkovers and voids credit neither. Qualifying pool bouts never change them (FR-10.8); a fighter cut in the pools has status `eliminated_in_qualifying` and zero wins and losses.
 
 ### 2.3 challenge_selections
 
@@ -205,6 +208,9 @@ CREATE TABLE rounds (
     round                  INTEGER NOT NULL CHECK (round >= 1),
     status                 TEXT NOT NULL DEFAULT 'draft'
                            CHECK (status IN ('draft', 'finalized', 'in_progress', 'completed')),
+    version                INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),   -- pairing revision for optimistic concurrency (FR-2.4.13)
+    generated_slots        TEXT CHECK (generated_slots IS NULL OR json_valid(generated_slots)),  -- snapshot for Reset to Generated
+    last_change_id         TEXT,             -- latest undoable swap/assignment id; cleared by undo or reset
 
     finalized_at           TEXT,    -- pairings frozen
     finalized_by           TEXT,    -- admin label from the PIN or token session
@@ -232,6 +238,8 @@ draft ──finalize──▶ finalized ──first result──▶ in_progress 
 ```
 
 Rows exist only for rounds that have been generated. Future rounds appear in `matches` (as empty slots) but have no `rounds` row yet, which is how spectators are kept from seeing them (Section 5.3).
+
+`version` starts at 1 and rises with every swap, assignment, undo, or reset in the Draft round; a mutation carrying a stale `expectedVersion` is rejected and changes nothing. `generated_slots` stores the slot snapshot saved when the round was generated (`NULL` for a manual round built from an empty bracket), which Reset to Generated restores. `last_change_id` records the latest undoable swap or assignment and is cleared by undo or reset.
 
 ### 2.5 matches
 
@@ -274,7 +282,9 @@ CREATE TABLE matches (
     bye_fighter_id   TEXT REFERENCES fighters(id),
     actual_winner_id TEXT REFERENCES fighters(id),    -- who really won a fought bye or bye-pairing bout; reference only
 
-    -- Structural passes in the loser's bracket (FR-4.8)
+    -- Structural passes (FR-4.8): one participant = walkover, none = void.
+    -- Used in the loser's bracket after a bye, and in the winners' bracket when
+    -- challenge-in leaves round 1 under-filled.
     auto_resolution  TEXT CHECK (auto_resolution IN ('walkover', 'void')),
 
     notes          TEXT,
@@ -296,11 +306,14 @@ CREATE TABLE matches (
     CONSTRAINT second_advancer_only_for_bye_pairing CHECK (
         (winner_to2_match_id IS NOT NULL) = (is_bye_pairing = 1)
     ),
+    CONSTRAINT second_advancer_to_different_match CHECK (
+        winner_to2_match_id IS NULL OR winner_to2_match_id <> winner_to_match_id
+    ),
     CONSTRAINT loser_pointer_only_in_winners CHECK (
         bracket_type = 'winners' OR loser_to_match_id IS NULL
     ),
 
-    -- Byes: flags are consistent, and byes occur only in round 1
+    -- Byes: flags are consistent; fought byes and bye-pairings occur only in round 1
     CONSTRAINT valid_bye CHECK (
         (is_bye_fight = 0 AND is_bye_pairing = 0 AND bye_fighter_id IS NULL AND actual_winner_id IS NULL) OR
         (is_bye_fight = 1 AND is_bye_pairing = 0 AND bye_fighter_id IS NOT NULL
@@ -336,9 +349,6 @@ CREATE TABLE matches (
             (auto_resolution = 'walkover' AND winner_id IS NOT NULL) OR
             (auto_resolution = 'void'     AND winner_id IS NULL)
         ))
-    ),
-    CONSTRAINT auto_resolution_only_in_losers CHECK (
-        auto_resolution IS NULL OR bracket_type = 'losers'
     )
 );
 
@@ -359,12 +369,16 @@ How the byes and passes are stored:
 | Fought bye | 1 | 0 | the bye fighter | NULL | The tournament fighter is always `winner_id`; `actual_winner_id` records who really won |
 | Unfought bye | 1 | 0 | NULL | NULL | One slot is empty; auto-completed at Finalize Results (a plain pass) |
 | Bye-pairing | 0 | 1 | NULL | NULL | Both fighters advance via `winner_to` and `winner_to2`; `winner_id` and `actual_winner_id` hold the real winner |
-| Walkover (loser's bracket) | 0 | 0 | NULL | NULL | `auto_resolution = 'walkover'`; created completed |
-| Void (loser's bracket) | 0 | 0 | NULL | NULL | `auto_resolution = 'void'`; no participants, no winner |
+| Walkover (structural pass) | 0 | 0 | NULL | NULL | `auto_resolution = 'walkover'`; one participant; created completed |
+| Void (structural pass) | 0 | 0 | NULL | NULL | `auto_resolution = 'void'`; no participants, no winner |
 
 A bye-pairing match is **not** flagged `is_bye_fight` (this differs from the old design). That keeps the two cases separate in the engine, as in ARCHITECTURE Section 7.4.
 
-Not enforced in the database, because they depend on the state of the whole tournament: every fighter appears in at most one match per round, the correct number of byes and bye-pairing matches, and that a walkover really has exactly one participant. These belong to the engine (Section 3).
+A completed regular match always stores both `winner_id` and `loser_id` (the `CHECK` constraints enforce it). There is no tie or draw state: a double kill is not recorded as a result and the bout is re-run until a winner and loser are declared (FR-6.16). For fought byes and bye-pairings, `actual_winner_id` is the decided real-bout winner; a double kill there is re-run before it is recorded. `notes` may record that a re-run occurred.
+
+A bye-pairing match occupies one round-1 position and collapses another: its `winner_to_match_id` and `winner_to2_match_id` point at different round-2 matches, so the two advancers do not meet in round 2. The collapsed position has no `matches` row, so `position` values in a round may have gaps; queries order by `position` and never assume the values are contiguous. `TOURNAMENT_FLOW.md` Section 5.4 shows a worked example. Challenge-in can also leave round-1 positions with no match row; the matches those empty positions feed resolve as walkovers or voids. The Grand Finals reset match is the other graph exception: it is inserted on demand after GF1 whenever the one-loss finalist wins (Section 4, step 7), not generated with the original graph; it is mandatory.
+
+Not enforced in the database, because they depend on the state of the whole tournament: every fighter appears in at most one match per round, the correct number of byes and bye-pairing matches, that a walkover really has exactly one participant, and that a structural pass occurs only where the bracket is under-filled (challenge-in in the winners' bracket, or a bye or earlier pass in the loser's bracket). These belong to the engine (Section 3).
 
 ### 2.6 match_history (view)
 
@@ -409,7 +423,7 @@ CREATE TABLE audit_log (
 CREATE INDEX idx_audit_tournament_time ON audit_log (tournament_id, occurred_at);
 ```
 
-Actions that must be logged include fighter changes, pairing swaps and assignments, round finalize and un-finalize, each recorded result and correction, and finalize results (with who and when, FR-6.9 and FR-6.15). Pool changes are logged too: pool membership moves, finalize pools, each pool result, and finalize pool results. The undo stack for drag and drop lives in the browser session; the log keeps the permanent record.
+Actions that must be logged include fighter changes, pairing swaps and assignments, Undo and Reset to Generated, round finalize (with each acknowledged finding, who, and when) and un-finalize, each recorded result and correction, and finalize results (with who and when, FR-6.9 and FR-6.15). Pool changes are logged too: pool membership moves, finalize pools, each pool result, tiebreak bout creation/results, and finalize pool results. Undo is server-authoritative: the browser holds no undo stack; it submits the last change id and expected version, and the server rejects stale or superseded requests. The audit log keeps the permanent record.
 
 ### 2.8 qualifying_pools, pool_members, pool_bouts
 
@@ -459,7 +473,7 @@ CREATE INDEX idx_pool_members_pool ON pool_members (pool_id);
 CREATE INDEX idx_pool_bouts_pool   ON pool_bouts (pool_id, pool_round);
 ```
 
-A round robin pair appears once per pool; this is checked by the engine when it generates the schedule (a pool of 3 has 3 bouts, 4 has 6, 5 has 10, 6 has 15). Tiebreak bouts (`bout_type = 'tiebreak'`) are added by the engine when a tie spans the last advancing place or a three-way tie occurs (FR-10.7); the pair may repeat there. That is why uniqueness of a pair is not a database constraint.
+A round robin pair appears once per pool; this is checked by the engine when it generates the schedule (a pool of 3 has 3 bouts, 4 has 6, 5 has 10, 6 has 15). Tiebreak bouts (`bout_type = 'tiebreak'`) are added by the engine as a finite single-elimination sudden-death mini-bracket when a tie among three or more fighters or a tie spanning an advancing place occurs (FR-10.7); the pair may repeat there. Ties not affecting advancement need no tiebreak bouts. That is why uniqueness of a pair is not a database constraint. A completed pool bout always stores a decided winner and loser (the `CHECK` constraint enforces it); there is no tie or draw state, and a double kill is re-run until a winner and loser are declared (FR-6.16).
 
 ---
 
@@ -468,19 +482,21 @@ A round robin pair appears once per pool; this is checked by the engine when it 
 | Rule | Enforced by |
 |---|---|
 | Names unique within a tournament; at most 2 losses; valid status and bracket combinations | Database (`UNIQUE`, `CHECK`) |
-| Bye flags consistent; byes only in winner's round 1; bye-pairing has two fighters and a second advance pointer | Database (`CHECK`) |
-| Winner and loser must be participants and different; completed matches have the right result fields | Database (`CHECK`) |
+| Bye flags consistent; fought byes and bye-pairings only in winner's round 1; bye-pairing has two fighters and a second advance pointer | Database (`CHECK`) |
+| Winner and loser must be participants and different; completed matches have the right result fields; no tie or draw result exists (FR-6.16) | Database (`CHECK`) |
+| A double kill (tie) is never recorded; the bout is re-run until a winner and loser are declared (FR-6.16) | Engine + API (`INVALID_WINNER` for any non-participant or tie input) |
 | Each fighter chooses once and is chosen at most once (challenge-in) | Database (`UNIQUE`) |
 | Registration locked, bracket size locked, pairing method locked once round 1 is finalized (FR-6.12) | Engine |
 | Pool layout (pool count and sizes by field size), snake seeding, and maximum field size (FR-10.2 to FR-10.4) | Engine |
-| Every pair in a pool fights once; no pool result before pools are finalized; no finalizing results with an unresolved tie (FR-10.6, FR-10.7, FR-10.9) | Engine |
+| Every pair in a pool fights once; no pool result before pools are finalized; no finalizing results with an unresolved tie; any tie among 3+ or spanning an advancing place is resolved by a finite single-elimination mini-bracket (FR-10.6, FR-10.7, FR-10.9) | Engine |
 | Pool results never touch `fighters.wins` or `fighters.losses` (FR-10.8) | Engine |
 | A pooled fighter belongs to exactly one pool; pool bout participants and winners are valid | Database (`UNIQUE`, `CHECK`) |
-| Every fighter in exactly one slot, no empty slot except walkover or void, no duplicates (FR-6.9) | Engine, at finalize |
+| Every fighter normally in exactly one slot, no unexpected empty slot except a structural pass or unfought bye, no duplicates; any empty-slot or duplicate-fighter finding is shown and must be acknowledged before finalize as an explicit override, and the acknowledgement is audit-logged (FR-6.9, FR-2.5.3, FR-3.3, FR-4.8) | Engine, at finalize |
+| Pairing, Undo/Reset, and pool membership mutations are version-checked and server-authoritative; stale requests return `STALE_STATE` and change nothing (FR-2.4.8, FR-2.4.9, FR-2.4.13) | Engine + API layer |
 | Results accepted only in Finalized or In progress rounds; locked once Completed (FR-6.6, FR-6.11) | Engine |
-| Advancement, drops, eliminations, and win and loss counts applied only at Finalize Results, in one transaction (FR-6.15) | Engine |
+| Advancement, drops, eliminations, and win and loss counts (including bye wins and no stats for bye fighters, walkovers, or voids) applied only at Finalize Results, in one transaction (FR-6.15, ARCHITECTURE 7.4) | Engine |
 | Number of byes and bye-pairing matches; unfought bye for an odd leftover (FR-3.5) | Engine |
-| Walkover and void resolution (FR-4.8) | Engine (ARCHITECTURE 7.5) |
+| Walkover and void resolution in either bracket when under-filled (FR-4.8) | Engine (ARCHITECTURE 7.5) |
 | Rematch avoidance and warnings (FR-5.x) | Engine, using `match_history` |
 | Draft rounds hidden from spectators (FR-6.13) | API layer, using the masking query in Section 5.3 |
 
@@ -490,12 +506,12 @@ A round robin pair appears once per pool; this is checked by the engine when it 
 
 1. **Setup.** Fighters are inserted. The tournament row is `setup`; `bracket_size` is NULL.
    **Qualifying pools (more than 128 tournament fighters only).** The engine sets `pool_stage_status = 'draft'` and, in one transaction, inserts `qualifying_pools`, `pool_members` (snake seeded), and every round robin row in `pool_bouts`. Finalizing the pools sets `'in_progress'`, which locks registration. Pool results and tiebreak bouts are recorded in `pool_bouts`. Finalizing the pool results sets `'completed'`, writes `pool_members.advanced`, `final_rank`, and sets `fighters.status = 'eliminated_in_qualifying'` for the fighters who were cut. Steps 2 onward then run with the 128 advancing and skipping fighters only.
-2. **Generate pairings.** In one transaction: set `bracket_size`, insert the full bracket graph into `matches` (all rounds, with empty slots and every pointer), insert round 1 into `rounds` as `draft`, fill the round 1 slots, and mark byes. Because the graph references itself, the pointer foreign keys are deferred until commit.
-3. **Adjust.** Drag-and-drop swaps update `fighter1_id` and `fighter2_id` of two matches in one transaction. Each swap is written to `audit_log`.
-4. **Finalize round.** The `rounds` row becomes `finalized`. For round 1, the tournament becomes `in_progress`.
+2. **Generate pairings.** In one transaction: set `bracket_size`, insert the full bracket graph into `matches` (all rounds, with empty slots and every pointer), insert round 1 into `rounds` as `draft` with `version = 1`, save the generated slot snapshot in `generated_slots` (`NULL` for a manual round built from an empty bracket), fill the round 1 slots, and mark byes and bye-pairings. For challenge-in, fill only the positions that have pairings; the remaining round-1 positions have no match row and resolve as passes in later rounds (Section 2.5, ARCHITECTURE 7.5). Because the graph references itself, the pointer foreign keys are deferred until commit.
+3. **Adjust.** Drag-and-drop swaps and assignments update `fighter1_id` and `fighter2_id` of one or two matches in one transaction, increment `rounds.version`, set `rounds.last_change_id`, and check the expected version; a stale version returns `409 STALE_STATE` and changes nothing. Undo reverses only the latest swap/assignment if it has not been superseded; Reset to Generated restores `generated_slots` and clears undo history. Each mutation is written to `audit_log`.
+4. **Finalize round.** The system collects empty-slot, duplicate-fighter, rematch, and bye findings. The administrator must acknowledge each finding; acknowledgements (including explicit overrides of empty-slot or duplicate-fighter findings) are written to `audit_log`. The `rounds` row then becomes `finalized` and pairing mutations are rejected. For round 1, the tournament becomes `in_progress`.
 5. **Record results.** Each result updates one match (`winner_id`, `loser_id`, `status = 'completed'`). The first result moves the round to `in_progress`. Nothing downstream changes; wins, losses, and later slots are untouched.
-6. **Finalize results.** In one transaction: complete unfought byes, apply progression (fill `winner_to`, `winner_to2`, `loser_to` slots; update `wins`, `losses`, `status`, `current_bracket`), set the round to `completed`, then generate the next round: insert its `rounds` row as `draft`, place drop-ins, and resolve walkovers and voids.
-7. **Grand Finals and completion.** If the reset is enabled and the one-loss finalist wins, the reset match (`bracket_type = 'grand_finals'`, `bracket_round = 2`) is inserted on demand. After the last result is finalized, set `champion_id` and `completed_at`.
+6. **Finalize results.** In one transaction: complete unfought byes, apply progression (fill `winner_to`, `winner_to2`, `loser_to` slots; update `wins`, `losses`, `status`, `current_bracket` using the ARCHITECTURE 7.4 outcome table), set the round to `completed`, then generate the next round: insert its `rounds` row as `draft` with `version = 1` and `generated_slots`, place drop-ins, and resolve walkovers and voids.
+7. **Grand Finals and completion.** The Grand Finals continues until one finalist has 2 losses. If the one-loss finalist wins GF1, the reset match (`bracket_type = 'grand_finals'`, `bracket_round = 2`, same two fighters) is always inserted on demand as the next Draft round; the reset is mandatory. After the last result is finalized (the loser now has a second loss), set the winner's `status = 'champion'`, then set `champion_id` and `completed_at`.
 
 ---
 
@@ -594,7 +610,7 @@ WHERE tournament_id = :tournament_id AND round = :round AND status <> 'completed
 ### 5.7 Can the pairings of a round be finalized? (slot check)
 
 ```sql
--- Empty slots in the round (a slot left empty by a walkover or void is expected and not counted)
+-- Empty slots in the round (a slot left empty by a structural pass is excluded; an unfought bye has one empty slot by design)
 SELECT m.id,
        (m.fighter1_id IS NULL) + (m.fighter2_id IS NULL) AS empty_slots
 FROM matches m
@@ -611,7 +627,7 @@ SELECT fighter_id, COUNT(*) AS placements FROM (
 ) GROUP BY fighter_id HAVING COUNT(*) > 1;
 ```
 
-Finalize is rejected if either query returns rows, apart from warnings the administrator has acknowledged.
+The engine runs these checks when the administrator attempts to finalize. Any rows returned are shown as findings, and each must be acknowledged before finalization can proceed; acknowledging an empty-slot or duplicate-fighter finding is an explicit override recorded in `audit_log` (FR-6.9, FR-2.5.3).
 
 ### 5.8 Feeders of a match (for walkover and void resolution)
 
@@ -660,7 +676,7 @@ WHERE m.tournament_id = :t AND m.round = 1;
 
 ### 5.12 Pool standings (FR-10.7)
 
-Wins per pooled fighter, from completed round robin bouts. Head-to-head and tiebreak bouts are resolved by the engine.
+Counts wins per pooled fighter from completed round robin bouts only. Head-to-head for two tied fighters, and the finite single-elimination mini-bracket for any tie among three or more fighters or spanning an advancing place, are resolved by the engine (FR-10.7); tiebreak bouts are excluded from standings and never count as bracket losses.
 
 ```sql
 SELECT pm.pool_id, pm.fighter_id,
@@ -725,7 +741,7 @@ A 128 bracket has about 255 match rows and at most about 190 fighter rows. A 384
 | UUID defaults, `JSONB` settings | App-generated ids; settings as columns |
 | Triggers for fighter numbers, match history, and statistics | Application code in one transaction; `match_history` is a view |
 | `tournaments.pairing_strategy` had 3 values | 4 values: adds `manual` |
-| `settings.targetSize`, `allowRematches`, `visualizationMode`, `byeDistribution` | Removed; added `bye_shortage_mode`, `grand_finals_reset` |
+| `settings.targetSize`, `allowRematches`, `visualizationMode`, `byeDistribution` | Removed; added `bye_shortage_mode` (the Grand Finals reset is fixed, not a setting) |
 | `winners_bracket_round`, `losers_bracket_round` stored | Derived from `matches.bracket_round` |
 | No rounds table | `rounds` with the four-status lifecycle and who and when |
 | Matches created round by round, fighters required | Whole graph up front, empty slots allowed, with `winner_to`, `winner_to2`, `loser_to` |
