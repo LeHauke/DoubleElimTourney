@@ -104,13 +104,18 @@ AdminDashboard/
 ├── TournamentSetup/
 │   ├── PairingStrategySelector
 │   ├── BracketGenerator
-│   ├── PairingAdjustment/          ← NEW
+│   ├── PairingAdjustment/
 │   │   ├── UnassignedList          (manual pairing: fighters not yet placed in a slot)
 │   │   ├── PairingList             (renders all generated match slots as cards)
 │   │   ├── DraggableFighterSlot    (draggable fighter card within a match slot)
 │   │   ├── DropTarget              (drop zone; highlights valid/invalid on hover)
 │   │   ├── RematchWarningBadge     (flagged when a swap would create a rematch)
 │   │   └── AdjustmentToolbar       (Undo, Reset to Generated, Finalize Round / Un-finalize)
+│   ├── QualifyingPools/            (only for fields of more than 128; FR-10.x)
+│   │   ├── PoolList                (pools with members, schedule, standings)
+│   │   ├── PoolMemberDragDrop      (version-checked moves between Draft pools, same interaction as 3.1.4)
+│   │   ├── PoolBoutResultForm      (round robin and tiebreak bouts; no tie or draw)
+│   │   └── PoolControls            (Generate, Finalize Pools, Create Tiebreaks, Finalize Pool Results)
 │   └── TournamentSettings
 ├── MatchManagement/
 │   ├── ActiveMatches
@@ -150,6 +155,7 @@ BracketView/
 ```
 SpectatorView/
 ├── LiveBracket
+├── PoolView                       (qualifying pools: one page per pool, usable on a phone; visible after pools are finalized)
 ├── CurrentMatches
 ├── TournamentProgress
 └── FighterStats
@@ -541,6 +547,16 @@ GET    /api/tournaments/:id/state
 
 Tournament start and completion follow the round lifecycle: finalizing round 1 starts the tournament, and finalizing the last round's results completes it. There is no separate advance-round or start endpoint.
 
+### 5.1.1 Authentication and Health Endpoints
+
+```
+POST   /api/auth/login     (body: per-tournament admin PIN, over HTTPS only; sets a Secure, HttpOnly, SameSite session cookie or returns a token; rate-limited; NFR-4.4)
+POST   /api/auth/logout    (invalidates the session)
+GET    /health             (server status, database status, connected client count; Section 11)
+```
+
+The PIN is never accepted in a URL or query string. Every endpoint that changes state, and every admin-only read (for example Draft rounds), requires a valid session; the spectator read endpoints and the event stream need none (Section 8).
+
 ### 5.2 Fighter Endpoints
 
 ```
@@ -578,7 +594,8 @@ GET    /api/tournaments/:id/matches/history
 
 ```
 POST   /api/tournaments/:id/pairings/generate
-POST   /api/tournaments/:id/pairings/challenges
+POST   /api/tournaments/:id/pairings/challenges          (record one challenge selection; enteredByAdmin when the MOL enters it for a fighter)
+POST   /api/tournaments/:id/pairings/challenges/close    (MOL closes the challenge phase; leftovers pair randomly, a bye only for an odd leftover; FR-2.3.1)
 GET    /api/tournaments/:id/pairings/preview
 PUT    /api/tournaments/:id/pairings/:matchId/swap
 PUT    /api/tournaments/:id/pairings/assign              (manual pairing: unassigned list → slot)

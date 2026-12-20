@@ -48,7 +48,7 @@ A common refinement is to pair within groups of equal loss count first: zero-los
 | Total bouts | 2n − 2, or 2n − 1 with a reset | Same: 2n − 2, or 2n − 1 (every bout produces exactly one loss, and the champion has at most one) |
 | Byes | Round 1 only; fought, unfought, or paired | An odd fighter in any round gets a by-fight |
 | Loser's bracket, walkovers, voids | Yes | None |
-| Grand Finals reset | Setting | Not needed; falls out of the rules |
+| Grand Finals reset | Mandatory: the final continues until one finalist has 2 losses (FR-4.7) | Not needed as a separate step; falls out of the rules |
 | Spectator view | Bracket tree | Standings by loss count, and the current round's pairings |
 | Seeding | Precedence, challenge-in, and manual placement matter in round 1 only | Applies only if a method is chosen for the draw |
 | Bracket size | Padded to a power of 2, up to 128 | Any number of fighters |

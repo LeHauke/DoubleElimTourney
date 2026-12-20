@@ -99,6 +99,7 @@ Where these disagree with the core documents, the core documents win.
 |---|---|
 | [TOURNAMENT_FLOW.md](TOURNAMENT_FLOW.md) | Flow diagrams: round lifecycle, bracket structure for each size, bye handling, Grand Finals, admin workflow, qualifying pools (v3.3, aligned with v2.4) |
 | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) | SQLite database design (v3.3, aligned with v2.4) |
+| [LOSS_POOL_FORMAT.md](LOSS_POOL_FORMAT.md) | Draft summary of an alternative loss-pool format, for review only; out of scope for the current plan |
 
 The superseded team-based plan, and the earlier bye-pairing and 128-fighter documents, are kept in [archive/](archive/) for reference.
 

@@ -569,6 +569,7 @@ The administrator is the Minister of the Lists (MOL) or the MOL's deputies. The 
 
 ## 7. Future Enhancements (Out of Scope for v2.0)
 
+- Other tournament formats (for example the loss-pool format, see [LOSS_POOL_FORMAT.md](LOSS_POOL_FORMAT.md), or a round robin for fields smaller than 8)
 - Multi-tournament support
 - Historical fighter statistics across tournaments
 - Automated scheduling with time slots
@@ -580,6 +581,7 @@ The administrator is the Minister of the Lists (MOL) or the MOL's deputies. The 
 - Export to external tournament platforms
 - Advanced analytics and reporting
 - Support for tournaments larger than 384 fighters
+- Hosted (cloud) deployment; the primary deployment is a single local laptop (C-7)
 - AI-powered bracket optimization
 - Automated bracket balancing recommendations
 
@@ -683,7 +685,7 @@ The system shall be considered successful when:
 - Test concurrent viewer support at each bracket size
 - Verify page load times meet requirements
 - Test virtual scrolling with 100+ matches
-- Verify caching effectiveness for large brackets
+- Verify large brackets meet the page load targets without a caching layer (NFR-1.6)
 
 ### Test Scenario 7: Rematch Prevention
 - Track all matchups throughout tournament

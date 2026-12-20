@@ -190,7 +190,7 @@ M5  Local deployment and   ██████
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Rules differ between kingdoms or events (selection pool for challenge-in, grand final reset, how byes are handled) | Wrong behaviour on the day | Keep these as settings (FR-2.3.1, FR-4.7, bye shortage mode); defaults are recorded in Section 7 and confirmed with the Minister of the Lists before the event |
+| Rules differ between kingdoms or events (selection pool for challenge-in, how byes are handled when bye fighters run out) | Wrong behaviour on the day | Bye shortage handling is a setting (`byeShortageMode`, FR-3.5.1); the challenge-in selection pool is a recorded default (FR-2.3.1). Both are listed in Section 7 and confirmed with the Minister of the Lists before the event. The Grand Finals reset is not configurable: the final always continues until one finalist has 2 losses (FR-4.7) |
 | Loser's bracket and bye logic is subtle | Incorrect pairings that surface mid-event | Engine built first, property-based tests, simulations for every field size, hand-worked example |
 | A wrong result is entered and finalized | Wrong fighter advances; no way to undo (FR-6.6) | Confirmation dialog on Finalize Results, provisional standings during the round, clear review screen before finalizing |
 | Server or Wi-Fi fails during an event | Lost results or stalled tournament | Persist before acknowledging, automatic backups, restart drill, offline-capable UI, printable bracket as a paper fallback |
@@ -272,7 +272,7 @@ All core and design documents are aligned as of 2026-12-19: [REQUIREMENTS.md](RE
 
 ## 9. Out of scope
 
-See REQUIREMENTS Section 7 for the full list. Notable items: multi-tournament support, cross-tournament statistics, automated scheduling, fighter self-registration, native mobile apps, and other tournament formats (for example the loss-pool format used at some Crown tournaments, or round robin for small fields). The engine is organised so a second format could be added later without touching the persistence or UI layers, but none is planned.
+See REQUIREMENTS Section 7 for the full list. Notable items: multi-tournament support, cross-tournament statistics, automated scheduling, fighter self-registration, native mobile apps, and other tournament formats (for example the loss-pool format used at some Crown tournaments, summarized for review in [LOSS_POOL_FORMAT.md](LOSS_POOL_FORMAT.md), or round robin for small fields). The engine is organised so a second format could be added later without touching the persistence or UI layers, but none is planned.
 
 ---
 

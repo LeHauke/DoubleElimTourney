@@ -94,7 +94,7 @@ CREATE TABLE tournaments (
     pairing_strategy  TEXT NOT NULL DEFAULT 'random'
                       CHECK (pairing_strategy IN ('random', 'precedence', 'challenge', 'manual')),
 
-    -- Options (REQUIREMENTS FR-1.5.1, FR-3.5.1, FR-4.7)
+    -- Options (REQUIREMENTS FR-1.5.1, FR-3.5.1)
     bracket_size      INTEGER CHECK (bracket_size IN (16, 32, 64, 128)),   -- set when pairings are generated; locked when round 1 is finalized
 
     -- Qualifying pools for fields of more than 128 (REQUIREMENTS FR-10.x)
