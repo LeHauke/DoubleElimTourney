@@ -46,8 +46,8 @@ A common refinement is to pair within groups of equal loss count first: zero-los
 | Structure | Fixed tree of 16, 32, 64, or 128 slots, built up front | None. Each round is created from the fighters still active |
 | Round count | Fixed: 8, 10, 12, or 14 | Not fixed; depends on results |
 | Total bouts | 2n − 2, or 2n − 1 with a reset | Same: 2n − 2, or 2n − 1 (every bout produces exactly one loss, and the champion has at most one) |
-| Byes | Round 1 only; fought, unfought, or paired | An odd fighter in any round gets a by-fight |
-| Loser's bracket, walkovers, voids | Yes | None |
+| Byes | Round 1 only; fought or unfought (bye fighters reusable) | An odd fighter in any round gets a by-fight |
+| Loser's bracket, passes, voids | Yes | None |
 | Grand Finals reset | Mandatory: the final continues until one finalist has 2 losses (FR-4.7) | Not needed as a separate step; falls out of the rules |
 | Spectator view | Bracket tree | Standings by loss count, and the current round's pairings |
 | Seeding | Precedence, challenge-in, and manual placement matter in round 1 only | Applies only if a method is chosen for the draw |
@@ -59,15 +59,15 @@ The loss pool is simpler in structure and handles any field size without padding
 
 ## 5. What would change in this project
 
-**Reused as is:** fighters, the round lifecycle (Draft, Finalized, In progress, Completed), finalize and un-finalize, recording and correcting results, drag-and-drop pairing adjustment, rematch checks and the `match_history` view, the audit log, spectator hiding of Draft rounds, live updates, and backups.
+**Reused as is:** fighters, the round lifecycle (Draft, In Progress, Completed), finalize and un-finalize, recording and correcting results, drag-and-drop pairing adjustment, rematch checks and the `match_history` view, the audit log, spectator hiding of Draft rounds, live updates, and backups.
 
-**Not used:** the bracket graph (`winner_to`, `winner_to2`, `loser_to`), `bracket_size`, the loser's bracket, walkovers and voids (FR-4.8), bye-pairing, and the Grand Finals reset.
+**Not used:** the bracket graph (`winner_to`, `loser_to`), `bracket_size`, the loser's bracket, passes and voids (FR-4.8), bye fighters, and the Grand Finals reset.
 
 **New or changed:**
 
 - A tournament format setting (`bracket` or `loss_pool`).
 - A pairing step that runs at the end of each round, not once at the start. It draws the next round from active fighters, applies the redraw rule, and picks the by-fight fighter.
-- Match rows created per round with no pointers, so the `matches` constraints about pointers and "fought byes and bye-pairings only in round 1" must depend on the format.
+- Match rows created per round with no pointers, so the `matches` constraints about pointers and "fought and unfought byes only in round 1" must depend on the format.
 - A standings view in place of the bracket tree.
 - The engine keeps its rules in pure TypeScript, so this is a second pairing and progression module behind the same interface. REQUIREMENTS Section 7 already lists other formats as out of scope; adding this one would be a scope change.
 

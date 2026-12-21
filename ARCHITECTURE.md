@@ -1,9 +1,9 @@
 # SCA Heavy Combat Tournament System
 ## System Architecture Document
 
-**Version:** 2.4
-**Date:** 2026-12-19
-**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 targets local (laptop) deployment, adds manual pairing, and corrects bye and loser's bracket handling; v2.2 adds qualifying round robin pools for fields of more than 128; v2.3 clarifies bye wins, finite pool tiebreaks, round generation, acknowledgements, versioned concurrency, and HTTPS; v2.4 makes the Grand Finals reset mandatory (the final continues until one finalist has 2 losses) and forbids tied bouts (a double kill is re-run until a winner and loser are declared)
+**Version:** 2.5
+**Date:** 2026-12-21
+**Enhancement:** 128 Fighter Support with Dynamic Bracket Sizing; v2.1 targets local (laptop) deployment, adds manual pairing, and corrects bye and loser's bracket handling; v2.2 adds qualifying round robin pools for fields of more than 128; v2.3 clarifies bye wins, finite pool tiebreaks, round generation, acknowledgements, versioned concurrency, and HTTPS; v2.4 makes the Grand Finals reset mandatory (the final continues until one finalist has 2 losses) and forbids tied bouts (a double kill is re-run until a winner and loser are declared); v2.5 removes bye-pairing between two tournament fighters (registered bye fighters are still paired against bye recipients and are reusable), credits a win for every pass (bye or single-entrant advancement), removes the bye-shortage setting, clarifies that draft pairings and drop-in placements commit at finalization, and states that un-finalizing round 1 returns the tournament to setup; it also starts a round's In Progress status at finalization, returns a round to Draft on un-finalize before any result, permits a rematch only when no alternative exists (typically final rounds), requires the minimap at 64+ fighters, and makes Chivalry status display-only
 
 ---
 
@@ -167,7 +167,7 @@ The `PairingAdjustment` panel is shown for any round in **Draft** status, starti
 
 **Layout:**
 - Each generated match is a row with two `DraggableFighterSlot` cards (`Fighter A | vs | Fighter B`).
-- Bye matches show the tournament fighter slot as draggable; the bye-fighter slot is a static label.
+- Bye matches show the tournament fighter slot as draggable; a matched bye fighter's slot is a static label, and an unfought bye's empty slot is a valid drop target. Dropping a second tournament fighter into a bye slot converts the match into a normal round 1 match (FR-2.4.7, FR-3.5).
 - Rows are ordered by match number and scroll vertically.
 
 **Drag-and-drop mechanics (dnd-kit, which supports mouse, touch, and keyboard sensors; the native HTML5 API is not used because it does not work on touch devices):**
@@ -194,13 +194,13 @@ The `PairingAdjustment` panel is shown for any round in **Draft** status, starti
 
 #### 3.1.5 Round Finalization Flow
 
-Every round, starting with round 1, moves through a **Draft → Finalized → In progress → Completed** lifecycle (REQUIREMENTS FR-6.7 to FR-6.15; data model in 4.5).
+Every round, starting with round 1, moves through a **Draft → In Progress → Completed** lifecycle (REQUIREMENTS FR-6.7 to FR-6.15; data model in 4.5).
 
 - **Draft:** the admin sees the pairings in the `PairingAdjustment` panel and can drag, swap, undo, or reset. The match result form is disabled. Spectators do not see the round.
-- **Finalize Round:** a single button in `AdjustmentToolbar`. The client shows any outstanding empty-slot, duplicate-fighter, rematch, or bye findings and asks for acknowledgement of each; acknowledgements are audit-logged. Empty-slot and duplicate-fighter acknowledgements are explicit overrides. Finalization is rejected while any finding is unacknowledged. On success the pairings freeze, the scoring phase begins, and spectators can see the round.
-- **Finalized, no results yet:** the round is not yet "open". The toolbar shows **Un-finalize** so pairings can be adjusted again.
-- **In progress:** the first recorded result opens the round and removes Un-finalize. Results are provisional and can be corrected; nothing downstream changes yet. Standings shown in this state are marked provisional.
-- **Finalize Results:** enabled once every match has a result. A confirmation dialog warns that the action cannot be undone. It locks the round's results, applies advancement, drops, eliminations, and win/loss counts, and generates the next round as a Draft (or completes the tournament after the Grand Finals). The round is then **Completed**, and no function reopens it.
+- **Finalize Round:** a single button in `AdjustmentToolbar`. The client shows any outstanding empty-slot, duplicate-fighter, rematch, or bye findings and asks for acknowledgement of each; acknowledgements are audit-logged. Empty-slot and duplicate-fighter acknowledgements are explicit overrides. Finalization is rejected while any finding is unacknowledged. On success the pairings freeze, the round moves to **In Progress**, the scoring phase begins, and spectators can see the round. Its matches waiting for a result become `in_progress`.
+- **In Progress, no results yet:** the toolbar shows **Un-finalize**, which returns the round to Draft (and its unfinished matches to `pending`) so pairings can be adjusted again.
+- **In Progress with results:** the first recorded result disables **Un-finalize**. Results are provisional and can be corrected; nothing downstream changes yet. Standings shown in this state are marked provisional.
+- **Finalize Results:** enabled once every match in the round that requires a result has one (passes, voids, and unfought byes need none). A confirmation dialog warns that the action cannot be undone. It locks the round's results, applies advancement, drops, eliminations, and win/loss counts, posts the final results for public view, and generates the next round as a Draft (or completes the tournament after the Grand Finals). The round is then **Completed**, and no function reopens it.
 
 ### 3.2 Backend Services
 
@@ -245,7 +245,7 @@ class FighterService {
 - Generate initial round pairings
 - Implement pairing strategies (random, precedence, challenge)
 - Calculate and distribute byes
-- Prevent unnecessary rematches
+- Avoid rematches whenever an alternative pairing exists; permit one only when unavoidable (typically final rounds) and flag it
 
 **Key Methods:**
 ```javascript
@@ -257,17 +257,15 @@ class PairingService {
   closeChallengePhase(fighters, seed)      // MOL closes the phase; leftovers pair randomly, bye only for an odd leftover
   manualPairing(fighters, assignments)     // Crown's choice: admin-assigned slots, validated on confirm
   calculateTargetBracketSize(fighterCount) // Determines 16/32/64/128
-  assignByes(fighters, bracketSize, strategy)   // fought byes and bye-pairings in round 1 (see 7.2)
-  resolveByeModes(recipients, byeFighters, onShortage)
+  assignByes(fighters, bracketSize, strategy, seed)   // bye recipients and their round-1 placement (see 7.2)
+  resolveByeModes(recipients, byeFighters)      // fought vs unfought byes (see 7.2)
   detectByeFighterShortage(tournamentFighters, byeFighters, targetSize)
-  createByePairings(fighters, count, strategy)
-  createRegularByeFights(fighters, byeFighters, count)
   generateNextRoundPairings(bracket, previousMatches)
   swapPairingSlots(tournamentId, matchId, fromSlot, toMatchId, toSlot, expectedVersion)
   assignPairingSlot(tournamentId, fighterId, matchId, slot, expectedVersion)
   undoLastPairingChange(tournamentId, round, changeId, expectedVersion)
   resetPairings(tournamentId, round, expectedVersion) // restores generatedSlots; disabled when none
-  checkRematchNecessity(fighter1, fighter2, matchHistory)
+  checkRematchNecessity(fighter1, fighter2, matchHistory, poolMembership) // includes the pool-mates check (7.6)
 }
 ```
 
@@ -368,13 +366,13 @@ class QualifyingPoolService {
   status: Enum['setup', 'in_progress', 'completed'],
   pairingStrategy: Enum['random', 'precedence', 'challenge', 'manual'],
   currentRound: Integer,          // per-bracket round numbers are derived from matches, not stored
-  settings: {
-    bracketSize: Integer (nullable), // 16, 32, 64, or 128; set when pairings are generated, locked when round 1 is finalized
-    maxFieldSize: Integer,           // default 256, hard limit 384 (FR-10.2)
-    poolStageStatus: Enum['none', 'draft', 'in_progress', 'completed'], // qualifying pools, only for fields of more than 128
-    poolStageVersion: Integer,      // rises with every pool membership change; optimistic concurrency
-    byeShortageMode: Enum['pairing', 'unfought'] // when bye fighters run out (see 7.2)
-  }, // the display mode (full, focused, compact) is a UI decision derived from bracketSize; the Grand Finals reset is mandatory, not a setting (FR-4.7)
+  bracketSize: Integer (nullable), // 16, 32, 64, or 128; set when pairings are generated, locked when round 1 is finalized
+  maxFieldSize: Integer,           // default 256, hard limit 384 (FR-10.2)
+  poolStageStatus: Enum['none', 'draft', 'in_progress', 'completed'], // qualifying pools, only for fields of more than 128
+  poolStageVersion: Integer,      // rises with every pool membership change; optimistic concurrency
+  // stored as real columns, not a JSON settings blob; the display mode (full, focused, compact) is a UI decision
+  // derived from bracketSize, and the Grand Finals reset is mandatory, not a setting (FR-4.7). The admin token hash is
+  // stored but never serialized in models or responses.
   createdAt: Timestamp,
   startedAt: Timestamp,
   completedAt: Timestamp,
@@ -391,7 +389,7 @@ class QualifyingPoolService {
   fighterNumber: Integer, // Auto-generated sequential number
   fighterType: Enum['tournament', 'bye'], // Required - tournament or bye fighter
   ranking: Integer (nullable), // Optional ranking/precedence for seeding
-  isChivalry: Boolean, // Required - indicates Chivalry status
+  isChivalry: Boolean, // Required - display only; no pairing, seeding, bye, scoring, or standings rule uses it
   notes: String (nullable), // Optional notes/special considerations
   status: Enum['active', 'eliminated', 'eliminated_in_qualifying', 'champion', 'bye'], // eliminated_in_qualifying: cut in the pools, no double elimination record
   currentBracket: Enum['winners', 'losers', 'eliminated', 'none'],
@@ -412,19 +410,17 @@ class QualifyingPoolService {
   bracketRound: Integer,         // round number within its own bracket (FR-4.6); grand finals: 1, or 2 for the reset match
   position: Integer,             // position within that bracket round
   stage: String (nullable),      // display label only, for example 'Sweet 16', 'Elite 8', 'Round of 64'
-  winnerTo: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // set when the bracket graph is generated
-  winnerTo2: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // second advancing fighter (bye-pairing only)
-  loserTo: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // null in loser's bracket (second loss eliminates)
+  winnerTo: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // structural advance; drop-in destinations are assigned when the round is generated and committed at finalization
+  loserTo: { matchId: UUID, slot: Enum['fighter1', 'fighter2'] } (nullable), // structural drop; for a loser's drop-in round the destination is assigned at generation and committed at finalization; null in loser's bracket (second loss eliminates)
   fighter1Id: UUID,
   fighter2Id: UUID,
   winnerId: UUID (nullable),     // required when completed; must be one of the two fighters (no tie or draw, FR-6.16)
   loserId: UUID (nullable),
-  status: Enum['pending', 'in_progress', 'completed'], // a double kill is not a result: the bout is re-run until a winner and loser are declared
-  isByeFight: Boolean,           // True for a bout against a bye fighter, or an unfought bye (no bye fighter, auto-completed); the tournament fighter always advances. False for bye-pairing matches
-  isByePairing: Boolean,         // True when two tournament fighters paired with both advancing (round 1 only)
-  byeFighterId: UUID (nullable), // ID of bye fighter (null for bye-pairing and unfought byes)
-  actualWinnerId: UUID (nullable), // Who actually won a fought bye or bye-pairing bout; for reference only
-  autoResolution: Enum['walkover', 'void'] (nullable), // structural pass without a bout: one participant advances with no win recorded, or none advances (REQUIREMENTS FR-4.8)
+  status: Enum['pending', 'in_progress', 'completed'], // pending: round is Draft or has been un-finalized; in_progress: round is In Progress, awaiting a result; completed: result recorded. A double kill is not a result: the bout is re-run until a winner and loser are declared
+  isByeFight: Boolean,           // True for a round-1 bye: a bout against a bye fighter, or an unfought bye (no opponent). The tournament fighter always advances with a win and no loss (FR-3.2, FR-3.3)
+  byeFighterId: UUID (nullable), // ID of the matched bye fighter; null for unfought byes and non-byes
+  actualWinnerId: UUID (nullable), // Who actually won a fought bye bout; for reference only
+  autoResolution: Enum['pass', 'void'] (nullable), // slot the graph cannot fill: a pass (one participant advances, credited a win and no loss) or a void (none advances), set when the round is generated (REQUIREMENTS FR-4.8)
   notes: String (nullable),
   completedAt: Timestamp (nullable),
   createdAt: Timestamp
@@ -432,7 +428,7 @@ class QualifyingPoolService {
 ```
 
 ### 4.4 Match History
-Match history is not a stored model. It is a database view over completed matches in completed rounds that were actual bouts between two tournament fighters (fought byes, unfought byes, walkovers, and voids are excluded). See DATABASE_SCHEMA.md.
+Match history is not a stored model. It is a database view over completed matches in completed rounds that were actual bouts between two tournament fighters (fought byes, unfought byes, passes, and voids are excluded). See DATABASE_SCHEMA.md.
 ```javascript
 {
   tournamentId: UUID,
@@ -449,13 +445,13 @@ Match history is not a stored model. It is a database view over completed matche
 {
   tournamentId: UUID,             // with round, the key
   round: Integer,                 // matches Match.round; one record per round played together across both brackets
-  status: Enum['draft', 'finalized', 'in_progress', 'completed'],
+  status: Enum['draft', 'in_progress', 'completed'],
   version: Integer,                          // pairing revision for optimistic concurrency (FR-2.4.13)
   generatedSlots: JSON (nullable),           // saved original generated pairing for Reset to Generated
   lastChangeId: UUID (nullable),             // id of the latest undoable swap/assignment; cleared by undo or reset
-  finalizedAt: Timestamp (nullable),         // pairings frozen
+  finalizedAt: Timestamp (nullable),         // pairings frozen (finalize moves draft -> in_progress)
   finalizedBy: String (nullable),            // admin label from the PIN/token session, also written to the audit log
-  resultsFinalizedAt: Timestamp (nullable),  // results locked (FR-6.15)
+  resultsFinalizedAt: Timestamp (nullable),  // results locked (FR-6.15; finalize results moves in_progress -> completed)
   resultsFinalizedBy: String (nullable),
   createdAt: Timestamp
 }
@@ -463,11 +459,11 @@ Match history is not a stored model. It is a database view over completed matche
 
 Status transitions:
 ```
-draft ──finalize──▶ finalized ──first result recorded──▶ in_progress ──finalize results──▶ completed
-  ▲                     │
-  └────unfinalize───────┘   (only while no result has been recorded)
+draft ──finalize──▶ in_progress ──finalize results──▶ completed
+  ▲                       │
+  └────unfinalize─────────┘   (only while no result has been recorded)
 ```
-Finalizing round 1 also sets the tournament status to `in_progress` and locks registration, bracket size, and pairing strategy.
+Finalizing a round starts its In Progress state: pairings are frozen and public, results may be recorded, and unfinished matches become `in_progress`. The first recorded result blocks un-finalizing. Un-finalizing a round with no recorded results returns it to Draft and its unfinished matches to `pending`. Finalizing results completes the round, posts its final results, and generates the next Draft. Un-finalizing round 1 before any result is recorded also returns the tournament to `setup` and unlocks registration, bracket size, and pairing strategy (FR-6.10).
 
 ### 4.6 Challenge Selection Model
 ```javascript
@@ -585,7 +581,7 @@ The bracket graph is created by `POST /api/tournaments/:id/pairings/generate` (S
 POST   /api/tournaments/:id/matches
 GET    /api/tournaments/:id/matches
 GET    /api/tournaments/:id/matches/:matchId
-PUT    /api/tournaments/:id/matches/:matchId/result   (records or corrects a decided result; winnerId must be a participant; rejected with ROUND_NOT_FINALIZED, RESULTS_LOCKED, or INVALID_WINNER; a double kill is re-run, not recorded — FR-6.16)
+PUT    /api/tournaments/:id/matches/:matchId/result   (records or corrects a decided result; winnerId must be a participant; rejected with ROUND_NOT_FINALIZED, RESULTS_LOCKED, INVALID_WINNER, or MATCH_ALREADY_COMPLETED for a pass, void, or unfought bye; a double kill is re-run, not recorded — FR-6.16)
 GET    /api/tournaments/:id/matches/active
 GET    /api/tournaments/:id/matches/history
 ```
@@ -601,13 +597,13 @@ PUT    /api/tournaments/:id/pairings/:matchId/swap
 PUT    /api/tournaments/:id/pairings/assign              (manual pairing: unassigned list → slot)
 POST   /api/tournaments/:id/pairings/undo                (undo the most recent swap/assignment if not superseded)
 POST   /api/tournaments/:id/pairings/reset               (restore the saved generated snapshot; clears undo)
-POST   /api/tournaments/:id/rounds/:round/finalize       (freezes pairings and starts scoring; body lists all acknowledged findings)
-POST   /api/tournaments/:id/rounds/:round/unfinalize     (back to Draft; rejected once any result is recorded)
-POST   /api/tournaments/:id/rounds/:round/finalize-results (locks results, applies advancement/wins/losses, generates the next Draft; rejected with RESULTS_INCOMPLETE if any match lacks a result)
-GET    /api/tournaments/:id/rounds                       (round statuses; spectators get finalized rounds only)
+POST   /api/tournaments/:id/rounds/:round/finalize       (freezes pairings, moves the round to In Progress, starts scoring, and publishes it; body lists all acknowledged findings)
+POST   /api/tournaments/:id/rounds/:round/unfinalize     (In Progress → Draft only while no result is recorded; rejected with ROUND_NOT_OPEN unless the round is In Progress with no result recorded; un-finalizing round 1 returns the tournament to setup and unlocks registration, bracket size, and pairing strategy — FR-6.10)
+POST   /api/tournaments/:id/rounds/:round/finalize-results (locks results, posts final results, applies advancement/wins/losses, marks the round Completed, generates the next Draft; rejected with RESULTS_INCOMPLETE if any match that needs a result still lacks one — passes and voids are already complete, and unfought byes are completed here)
+GET    /api/tournaments/:id/rounds                       (round statuses; spectators get In Progress and Completed rounds only)
 ```
 
-`GET .../pairings/preview` also returns a `byeShortage` object (`{ byesNeeded, byeFightersAvailable, byePairings, unfoughtByes }`) so the UI can show the shortage warning (REQUIREMENTS FR-3.5.1) before round 1 is finalized.
+`GET .../pairings/preview` also returns a `byeShortage` object (`{ byesNeeded, byeFighterAvailable, foughtByes, unfoughtByes }`) so the UI can show the shortage warning (REQUIREMENTS FR-3.5.1) before round 1 is finalized. A single bye fighter covers every bye in the round; `byeFighterAvailable` is false only when no bye fighter is registered.
 
 **`PUT /api/tournaments/:id/pairings/:matchId/swap`**
 
@@ -636,7 +632,8 @@ Response `200 OK`:
 Validation errors (400 or 409):
 - `SAME_SLOT` — both slots refer to the same match position.
 - `SELF_PAIRING` — swap would result in a fighter facing themselves.
-- `ROUND_NOT_DRAFT` — the round is finalized or later; its pairings are frozen.
+- `ROUND_NOT_DRAFT` — the round is In Progress or Completed; its pairings are frozen.
+- `ROUND_NOT_OPEN` — un-finalize requested after a result has been recorded, or finalize-results requested for a round that is not In Progress.
 - `DIFFERENT_ROUND_OR_BRACKET` — after round 1, swaps are limited to the same round and bracket (FR-6.14).
 - `STALE_STATE` (409) — `expectedVersion` does not match the round; the client resynchronizes (FR-2.4.13).
 
@@ -644,7 +641,9 @@ Validation errors (400 or 409):
 
 **`POST /api/tournaments/:id/pairings/reset`** — body `{ "round": 2, "expectedVersion": 5 }`. Restores the `generatedSlots` snapshot saved when the round was generated and clears the undo history; returns the updated matches and version, or `409 STALE_STATE`.
 
-**`POST /api/tournaments/:id/rounds/:round/finalize`** — body lists all acknowledged findings (`emptySlots`, `duplicateFighters`, `rematchWarnings`, `byeWarnings`). Finalization is rejected while any finding is unacknowledged; acknowledgements are written to `audit_log` (FR-6.9). Acknowledging an empty-slot or duplicate-fighter finding is an explicit override.
+**`POST /api/tournaments/:id/rounds/:round/finalize`** — body lists all acknowledged findings (`emptySlots`, `duplicateFighters`, `rematchWarnings`, `byeWarnings`). Finalization is rejected while any finding is unacknowledged; acknowledgements are written to `audit_log` (FR-6.9). Acknowledging an empty-slot or duplicate-fighter finding is an explicit override. On success the round becomes In Progress, its unfinished matches become `in_progress`, and the pairings are public.
+
+**`POST /api/tournaments/:id/rounds/:round/unfinalize`** — returns the round to Draft and its unfinished matches to `pending`, clearing `finalized_at` and `finalized_by`; allowed only while the round is In Progress and no result is recorded (otherwise `ROUND_NOT_OPEN`). Un-finalizing round 1 also returns the tournament to `setup` and unlocks registration, bracket size, and pairing strategy (FR-6.10).
 
 ### 5.6 Qualifying Pool Endpoints
 
@@ -690,11 +689,11 @@ event: bracket:updated
 data: {"tournamentId":"...","bracket":{...}}
 
 event: round:generated
-data: {"tournamentId":"...","round":2,"matches":[...]}   // generated as a Draft after finalize-results
+data: {"tournamentId":"...","round":2,"matches":[...]}   // generated as a Draft after finalize-results; admin clients only until the round is finalized (FR-6.13)
 
 event: round:status
-data: {"tournamentId":"...","round":2,"status":"finalized"}
-// draft -> finalized -> in_progress -> completed (completed means results are locked).
+data: {"tournamentId":"...","round":2,"status":"in_progress"}
+// draft -> in_progress -> completed (finalize starts In Progress; finalize results completes and locks).
 // Spectators receive events for a round only once it is finalized (FR-6.13).
 
 event: pairing:updated
@@ -757,7 +756,7 @@ unfinalizeRound(state: EngineState, roundNumber: number): EngineResult
 recordResult(state: EngineState, matchId: string, winnerId: string, notes?: string): EngineResult
 finalizeRoundResults(state: EngineState, roundNumber: number): EngineResult
 generateRound(state: EngineState, roundNumber: number): EngineResult
-resolveStructuralPasses(state: EngineState, roundNumber: number): EngineResult
+resolvePassesAndVoids(state: EngineState, roundNumber: number): EngineResult
 placeDropIns(state: EngineState, roundNumber: number): EngineResult
 
 // Qualifying pools (more than 128 fighters)
@@ -791,12 +790,13 @@ function calculateTargetBracketSize(fighterCount) {
 }
 ```
 
-### 7.2 Bye Assignment (fought byes and bye-pairings in round 1)
+### 7.2 Bye Assignment (fought and unfought byes in round 1)
 
 ```javascript
 // With at least bracketSize / 2 fighters, byes never exceed the number of round 1
 // matches, so each round 1 match has at most one bye slot (REQUIREMENTS FR-3.6).
-function assignByes(fighters, bracketSize, strategy) {
+// A bye recipient is placed in a match of its own; no match holds two bye recipients.
+function assignByes(fighters, bracketSize, strategy, seed) {
   const byesNeeded = bracketSize - fighters.length;
   if (byesNeeded < 0) throw new Error('Too many fighters for bracket size');
   if (byesNeeded > bracketSize / 2) throw new Error('Too few fighters for bracket size');
@@ -805,7 +805,7 @@ function assignByes(fighters, bracketSize, strategy) {
   if (strategy === 'precedence') {
     recipients = [...fighters].sort(byPrecedence).slice(0, byesNeeded); // top seeds
   } else if (strategy === 'random') {
-    recipients = shuffle([...fighters]).slice(0, byesNeeded);
+    recipients = shuffle([...fighters], seed).slice(0, byesNeeded);
   } else {
     recipients = []; // challenge-in pairs everyone (FR-2.3.1); manual: admin-chosen
   }
@@ -814,46 +814,38 @@ function assignByes(fighters, bracketSize, strategy) {
 
 // Challenge-in does not use this function to hand out byes. Every entrant is paired
 // (randomly for leftovers; one bye only if the count is odd). If the bracket is
-// under-filled, the empty round-1 positions become structural passes in later rounds (7.5).
+// under-filled, the empty round-1 positions become passes or voids in later rounds (7.5).
 
-// A bye is always a pass. Decide how each bye is played:
-//   'fought'   - a bye fighter is available; the bout is fought (no extra rest
-//                for the recipient) but the recipient always advances
-//   'pairing'  - no bye fighter left; two recipients fight, both advance
-//   'unfought' - no bye fighter left and the admin elects a plain pass
-function resolveByeModes(recipients, byeFighters, onShortage /* 'pairing' | 'unfought' */) {
-  const fought = recipients.slice(0, byeFighters.length).map((fighter, i) => ({
-    type: 'fought', fighter, byeFighter: byeFighters[i]
+// Every bye is a pass credited as a win with no loss (FR-3.2). Decide how each bye
+// is played. A bye fighter is reusable and may fight several byes in the round, so
+// every bye is fought whenever at least one bye fighter is registered and used;
+// when none is available (or the admin elects not to use one) every bye is unfought.
+function resolveByeModes(recipients, byeFighters) {
+  if (byeFighters.length === 0) {
+    return recipients.map(fighter => ({ type: 'unfought', fighter, byeFighter: null }));
+  }
+  return recipients.map((fighter, i) => ({
+    type: 'fought',
+    fighter,
+    byeFighter: byeFighters[i % byeFighters.length] // reused when fewer bye fighters than byes
   }));
-  const rest = recipients.slice(byeFighters.length);
-
-  if (onShortage === 'unfought') {
-    return [...fought, ...rest.map(fighter => ({ type: 'unfought', fighter }))];
-  }
-
-  const pairings = [];
-  for (let i = 0; i + 1 < rest.length; i += 2) {
-    pairings.push({ type: 'pairing', fighters: [rest[i], rest[i + 1]] });
-  }
-  if (rest.length % 2 === 1) {
-    pairings.push({ type: 'unfought', fighter: rest[rest.length - 1] }); // odd one out
-  }
-  return [...fought, ...pairings];
 }
 ```
 
+A match between two tournament fighters is always a normal match (winner advances, loser takes a first loss and drops to the loser's bracket, FR-3.5); the engine never pairs two bye recipients to give both a bye. Registered bye fighters are still paired: when one is available and used, every bye recipient gets a fought bye against a bye fighter (reused as needed), and only when none is available does the shortage warning offer unfought byes (FR-3.3, FR-3.5.1). Placing a second tournament fighter into a bye slot while round 1 is Draft converts the match into a normal match (FR-2.4.7). The choice to use bye fighters is reflected in the round-1 match rows themselves, so no persistent setting is stored; re-generating round 1 re-offers the choice.
+
 ### 7.3 Rematch Avoidance
 
-Winner's bracket pairings are fixed by bracket position and are never rearranged. Rematch avoidance applies only to where fighters who just lost in the winner's bracket are placed in loser's bracket drop-in rounds (REQUIREMENTS FR-5.4.1). It runs when the drop-in round is generated, once all inputs are known.
+Winner's bracket pairings are fixed by bracket position and are never rearranged. Rematch avoidance applies only to where fighters who just lost in the winner's bracket are placed in loser's bracket drop-in rounds (REQUIREMENTS FR-5.4.1). It runs when the drop-in round is generated, once all inputs are known; the resulting pointers (`loserTo` from the winner's-bracket round and the matching slots) are provisional while the drop-in round is Draft and are committed when it is finalized (see 7.4). The administrator may still change the pairings before finalization (FR-6.14); rematches are avoided whenever an alternative exists, and any unavoidable rematch is flagged.
 
 Placement is solved as a **minimum-cost assignment**, not a rotation heuristic. For each drop-in and each waiting survivor slot, the cost is 1 if the two fighters have already met in the tournament and 0 otherwise. The engine finds a perfect matching with the lowest total cost using the Hungarian algorithm (O(n³); n is at most 64, so this is well under a millisecond). If a zero-rematch matching exists, it is found. A rematch is flagged only when every possible matching has at least one.
 
 ```javascript
 // dropIns: fighters who just lost in the winner's bracket
 // survivorSlots: waiting loser's bracket survivors, one per slot
-// Returns { placements, rematches }; rematches > 0 is flagged to the admin, never blocked.
+// Returns { placements, rematches }; rematches > 0 means no zero-rematch assignment exists, so the minimum-rematch assignment is used and its rematches are flagged to the admin.
 function assignDropIns(dropIns, survivorSlots, matchHistory) {
-  // A slot left empty by a walkover or void has no survivor; skip it here.
+  // A slot left empty by a pass or void has no survivor; skip it here.
   const slots = survivorSlots.filter(Boolean);
   const n = Math.min(dropIns.length, slots.length);
 
@@ -876,7 +868,7 @@ function assignDropIns(dropIns, survivorSlots, matchHistory) {
 }
 ```
 
-If walkovers or voids leave fewer survivors than drop-ins, the extra drop-ins are settled by the structural pass rules in 7.5; the engine never forces a rematch just to fill a slot. The assignment is deterministic for a given state and seed.
+If passes or voids leave fewer survivors than drop-ins, the extra drop-ins are settled by the pass and void rules in 7.5; the engine never forces a rematch just to fill a slot. The assignment is deterministic for a given state and seed.
 
 ```javascript
 function hasMatchHistory(fighter1Id, fighter2Id, history) {
@@ -889,15 +881,16 @@ function hasMatchHistory(fighter1Id, fighter2Id, history) {
 
 ### 7.4 Double Elimination Bracket Progression
 
-The full bracket graph (winner's bracket, loser's bracket, grand finals) is generated up front. Every match records where its winner and loser go (`winnerTo`, `loserTo`). A match is created before its participants are known. There are three explicit exceptions:
+The full bracket graph (winner's bracket, loser's bracket, grand finals) is generated up front. Every match records where its winner and loser go (`winnerTo`, `loserTo`). A match is created before its participants are known. There are two explicit exceptions:
 
-- A **bye-pairing** match collapses two round-1 positions into one match with two advancement pointers (`winnerTo`, `winnerTo2`). The two advancers are sent to different round-2 matches, so they do not meet again immediately. `TOURNAMENT_FLOW.md` Section 5.4 shows the wiring.
-- **Challenge-in** pairs every entrant, so round 1 can be under-filled: the empty positions have no match row, and the matches they feed resolve as structural passes in later rounds (7.5).
+- **Challenge-in** pairs every entrant, so round 1 can be under-filled: the empty positions have no match row, and the matches they feed resolve as passes or voids in later rounds (7.5).
 - The **Grand Finals reset match** is inserted after GF1 whenever the one-loss finalist wins GF1; the reset is mandatory, not a setting. The Grand Finals continues until one finalist has 2 losses (FR-4.7).
+
+Each round's pairings are generated as a **Draft** and are not public until the round is finalized (FR-6.8, FR-6.13). The structurally fixed slots come from the graph; anything that depends on who actually advanced — the placement of loser's-bracket drop-ins in particular (7.3) — is chosen when the round is generated, may be adjusted by the administrator while the round is Draft (FR-6.14), and is committed when the round is finalized. The stored pointers (`winnerTo`, `loserTo`) reflect the current Draft assignment and are frozen at finalization.
 
 The functions below are orchestration pseudocode that shows the rules. The pure engine versions (Section 7.0) take an `EngineState` snapshot and return an `EnginePlan`; the server applies the plan in one transaction and then broadcasts events.
 
-Recording a result and applying its consequences are two separate steps. While a round is in progress its results are provisional and can be corrected. Nothing downstream is touched until the administrator finalizes the round's results, after which they are locked. This is because a correction after the next round exists could change every pairing below that point (REQUIREMENTS FR-6.6, FR-6.15).
+Recording a result and applying its consequences are two separate steps. Finalizing a round moves it to In Progress and marks its unfinished matches `in_progress`; recording a result completes that match. While a round is in progress its results are provisional and can be corrected, and the first result blocks un-finalizing the round; un-finalizing a round with no results returns its unfinished matches to `pending`. Nothing downstream is touched until the administrator finalizes the round's results, after which they are locked. This is because a correction after the next round exists could change every pairing below that point (REQUIREMENTS FR-6.6, FR-6.15).
 
 ```javascript
 // Step 1: record (or correct) a result. Affects only this match.
@@ -908,32 +901,29 @@ Recording a result and applying its consequences are two separate steps. While a
 function recordResult(matchId, winnerId, notes) {
   const match = getMatch(matchId);
 
-  // Results are accepted only in the scoring phase (FR-6.11) and only until
-  // the round's results are finalized (FR-6.6). The first recorded result
-  // opens the round (FR-6.10). Unfought byes are resolved at step 2 and do
-  // not open the round.
+  // Results are accepted only while the round is In Progress (FR-6.7, FR-6.11)
+  // and only until the round's results are finalized (FR-6.6). Finalizing the
+  // round starts In Progress; the first recorded result blocks un-finalizing
+  // (FR-6.10). Unfought byes are resolved at step 2.
   const round = getRound(match.tournamentId, match.round);
   if (round.status === 'completed') throw new ApiError('RESULTS_LOCKED');
   if (round.status === 'draft') throw new ApiError('ROUND_NOT_FINALIZED');
+  // Passes, voids, and unfought byes are completed without a bout; no result is entered for them.
+  if (match.autoResolution || (match.isByeFight && !match.byeFighterId)) {
+    throw new ApiError('MATCH_ALREADY_COMPLETED');
+  }
   if (winnerId !== match.fighter1Id && winnerId !== match.fighter2Id) {
     throw new ApiError('INVALID_WINNER');            // includes any attempt to record a tie/draw
   }
-  if (round.status === 'finalized') setRoundStatus(round, 'in_progress');
 
-  // A bye is always a pass: the tournament fighter advances with no loss,
-  // whatever the bout outcome. The actual outcome is kept for reference.
+  // A fought bye is a pass: the tournament fighter advances with a win and no loss,
+  // whatever the bout outcome. The actual outcome is kept for reference only.
   // Win credit is applied at step 2. Bye fighters receive no wins or losses.
   if (match.isByeFight) {
     updateMatch(matchId, {
       winnerId: tournamentFighterOf(match), loserId: null,
       actualWinnerId: winnerId, notes, status: 'completed'
     });
-    return;
-  }
-
-  // Bye-pairing: both fighters advance; the actual outcome is kept for reference
-  if (match.isByePairing) {
-    updateMatch(matchId, { winnerId, actualWinnerId: winnerId, loserId: null, notes, status: 'completed' });
     return;
   }
 
@@ -946,10 +936,10 @@ function finalizeRoundResults(tournamentId, roundNumber) {
   const round = getRound(tournamentId, roundNumber);
   const matches = getRoundMatches(tournamentId, roundNumber);
 
-  if (round.status !== 'in_progress' && round.status !== 'finalized') {
+  if (round.status !== 'in_progress') {
     throw new ApiError('ROUND_NOT_OPEN');
   }
-  resolveUnfoughtByes(matches);                      // completes byes that have no bout
+  resolveUnfoughtByes(matches);                      // completes unfought byes: winner = the lone entrant, no loss
   if (matches.some(m => m.status !== 'completed')) {
     throw new ApiError('RESULTS_INCOMPLETE');
   }
@@ -960,7 +950,7 @@ function finalizeRoundResults(tournamentId, roundNumber) {
     if (hasDeclaredChampion(tournamentId)) {
       completeTournament(tournamentId);              // a finalist has 2 losses: set completed_at/status
     } else {
-      generateNextRoundDraft(tournamentId);          // Draft; saves generatedSlots; resolves structural passes (below).
+      generateNextRoundDraft(tournamentId);          // Draft; saves generatedSlots; resolves passes and voids (7.5)
     }                                                  // After GF1 won by the one-loss finalist, this is the reset round (one match)
   });
 }
@@ -969,21 +959,17 @@ function applyProgression(match) {
   if (match.isByeFight) {
     fillSlot(match.winnerTo, match.winnerId);        // fought or unfought bye
     incrementWins(match.winnerId);                   // every bye for an entrant is a win; no loss
-  } else if (match.isByePairing) {
-    fillSlot(match.winnerTo, match.fighter1Id);
-    fillSlot(match.winnerTo2, match.fighter2Id);
-    incrementWins(match.fighter1Id);                 // both get a win; no loss
-    incrementWins(match.fighter2Id);
   } else if (match.autoResolution) {
-    if (match.autoResolution === 'walkover') {
-      fillSlot(match.winnerTo, match.winnerId);      // structural pass: no win or loss recorded
+    if (match.autoResolution === 'pass') {
+      fillSlot(match.winnerTo, match.winnerId);      // single-entrant pass: advances, +1 win, no loss
+      incrementWins(match.winnerId);
     }
-    // void: nothing advances
+    // void: nothing advances and nothing is credited
   } else if (match.bracketType === 'winners') {
     fillSlot(match.winnerTo, match.winnerId);
     incrementWins(match.winnerId);
     incrementLosses(match.loserId);
-    fillSlot(match.loserTo, match.loserId);          // drops into a pre-built loser's bracket slot
+    fillSlot(match.loserTo, match.loserId);          // drops into the loser's bracket drop-in slot
   } else if (match.bracketType === 'losers') {
     fillSlot(match.winnerTo, match.winnerId);
     incrementWins(match.winnerId);
@@ -1024,23 +1010,24 @@ Win and loss credit is applied only at Finalize Results, for both brackets and e
 | Grand Finals bout or reset bout | +1 win | +1 loss |
 | Fought bye | Tournament fighter: +1 win, no loss; actual bout outcome stored for reference only | Bye fighter: no win or loss |
 | Unfought bye | Tournament fighter: +1 win, no loss | — |
-| Bye-pairing | Both tournament fighters: +1 win each, no loss | — |
-| Walkover or void | No win or loss | No win or loss |
+| Pass (single entrant in a later round) | Tournament fighter: +1 win, no loss | — |
+| Void (no entrant) | No win or loss | No win or loss |
 
 Bye fighters are non-entrants: they never advance and receive no wins or losses in any situation. A regular loser in the winner's bracket takes a first loss and drops; a loser's bracket loser takes a second loss and is eliminated.
 
-### 7.5 Structural Passes
+### 7.5 Passes and Voids
 
-A bye in winner's round 1 produces no loser, so the loser's bracket slot it feeds is never filled. Challenge-in can also under-fill winner's round 1, so some winners' bracket slots are never filled (REQUIREMENTS FR-2.3.1, FR-3.6, FR-4.8). The bracket graph is built with every `winnerTo`/`loserTo` pointer in place; whether a slot will ever be filled is decided later, from the feeder matches.
+A bye in winner's round 1 produces no loser, so the loser's bracket slot it feeds is never filled. Challenge-in can also under-fill winner's round 1, so some winners' bracket slots are never filled (REQUIREMENTS FR-2.3.1, FR-3.6, FR-4.8). The bracket graph is built with its structural `winnerTo`/`loserTo` pointers in place; whether a slot will ever be filled is decided later, from the feeder matches.
 
 ```javascript
 // Called while generating a round's Draft, after the previous round's results were applied.
-function resolveStructuralPasses(tournamentId, roundNumber) {
+function resolvePassesAndVoids(tournamentId, roundNumber) {
   const matches = getRoundMatches(tournamentId, roundNumber)
-    .filter(m => m.bracketType === 'winners' || m.bracketType === 'losers');
+    .filter(m => m.bracketType === 'winners' || m.bracketType === 'losers')
+    .filter(m => !m.isByeFight);       // round-1 byes are never rewritten as later-round passes/voids
 
   for (const match of matches) {                     // a pass resolved now is settled input for later rounds
-    const feeders = getFeeders(match);               // matches whose winnerTo, winnerTo2, or loserTo point at this match
+    const feeders = getFeeders(match);               // matches whose winnerTo or loserTo point at this match
     if (feeders.some(f => f.status !== 'completed')) continue;   // an input is still unknown
 
     const fighters = [match.fighter1Id, match.fighter2Id].filter(Boolean);
@@ -1048,9 +1035,9 @@ function resolveStructuralPasses(tournamentId, roundNumber) {
 
     if (fighters.length === 1) {
       updateMatch(match.id, {
-        autoResolution: 'walkover', winnerId: fighters[0], loserId: null, status: 'completed'
+        autoResolution: 'pass', winnerId: fighters[0], loserId: null, status: 'completed'
       });
-      fillSlot(match.winnerTo, fighters[0]);         // advances with no bout and no loss
+      fillSlot(match.winnerTo, fighters[0]);         // advances with no bout; win credited at Finalize Results
     } else {
       updateMatch(match.id, { autoResolution: 'void', winnerId: null, loserId: null, status: 'completed' });
       // nothing is passed on; the match it feeds is settled by the same rule
@@ -1059,7 +1046,9 @@ function resolveStructuralPasses(tournamentId, roundNumber) {
 }
 ```
 
-Walkovers and voids are created already completed, so they never block finalizing a round or finalizing results. They are excluded from match history (they are not bouts) and are drawn as passes in the bracket view. In a full winners' bracket after round 1 every match has two participants, so passes occur there only when challenge-in under-fills round 1. A missing feeder position (an empty round-1 slot) is a settled empty, not an unknown match.
+Round-1 byes are not resolved by this function: a fought bye is completed when its actual outcome is recorded, and an unfought bye when results are finalized; both credit the tournament fighter a win and no loss (FR-3.2, FR-3.3). A round-1 match between two tournament fighters is a normal match and has two participants.
+
+Passes and voids are created already completed, so they never block finalizing a round or finalizing results. A pass credits a win and no loss, exactly like a bye (FR-3.2); a void credits nothing. They are excluded from match history (they are not bouts) and are drawn as passes (or voids) in the bracket view. In a full winners' bracket after round 1 every match has two participants, so passes occur there only when challenge-in under-fills round 1. A missing feeder position (an empty round-1 slot) is a settled empty, not an unknown match.
 
 ### 7.6 Qualifying Pools (More Than 128 Fighters)
 
@@ -1072,8 +1061,9 @@ const POOLS_FOR_LARGE_FIELD = 64; // 64 pools x 2 advancing = 128
 
 // Returns { pools: [{ number, size }], skipping: Integer }
 function calculatePoolLayout(fighterCount, maxFieldSize = 256) {
+  if (maxFieldSize > 384) throw new Error(`Maximum field size is ${maxFieldSize}`);
   if (fighterCount <= MAIN_BRACKET_SIZE) return { pools: [], skipping: fighterCount };
-  if (fighterCount > maxFieldSize || maxFieldSize > 384) {
+  if (fighterCount > maxFieldSize) {
     throw new Error(`Maximum field size is ${maxFieldSize}`);
   }
 
@@ -1104,7 +1094,7 @@ Steps:
 1. **Choose the pooled fighters.** For 129 to 192 fighters, the pooled fighters are the lowest-precedence `3 × (N − 128)`; everyone else skips. For 193 or more, everyone is pooled. Unseeded fighters count as lowest precedence, ordered randomly.
 2. **Snake seed.** Sort the pooled fighters by precedence and deal them across the pools as 1 to P, then P to 1, and so on, skipping a pool once it is full. Each pool gets a similar spread of strong and weak fighters.
 3. **Generate the schedule.** Use the circle method for each pool: pools of 4 and 6 give `n - 1` rounds of `n / 2` bouts, and pools of 3 and 5 add a bye slot so one fighter rests each round. Every pair meets once and a fighter is in at most one bout per pool round. A pool bout that ends in a double kill is not recorded: it is re-run until a winner and loser are declared (FR-6.16).
-4. **Standings.** These are pool standings only; bracket matches always have a winner and a loser. Rank by wins, then head-to-head between exactly two tied fighters. Any tie among three or more fighters, or any tie spanning the last advancing place (including four or more tied fighters in pools of 4 to 6), creates tiebreak bouts (`bout_type = 'tiebreak'`) as one finite single-elimination mini-bracket: every tied fighter enters, ordered by precedence (random for unseeded fighters), with byes to the highest precedence as needed. It finishes in at most `k − 1` bouts for `k` tied fighters; the finalists take two tied advancing places, or the winner takes one. Ties that do not affect an advancing place need no extra bouts and are ordered by precedence (random for unseeded) for `final_rank`. Tiebreak bouts are excluded from pool standings and never count as bracket losses. Finalizing pool results is rejected with `POOL_TIES_UNRESOLVED` while any tie remains.
+4. **Standings.** These are pool standings only; bracket matches always have a winner and a loser. Rank by wins, then head-to-head between exactly two tied fighters (head-to-head takes precedence even when the two-way tie spans the last advancing place; if the two fighters split or did not meet, the tie is unresolved and goes to the mini-bracket below). Any tie among three or more fighters, or any two-way tie whose head-to-head does not break it, including any such tie spanning the last advancing place, creates tiebreak bouts (`bout_type = 'tiebreak'`) as one finite single-elimination mini-bracket: every tied fighter enters, ordered by precedence (random for unseeded fighters), with byes to the highest precedence as needed. It finishes in at most `k − 1` bouts for `k` tied fighters; the finalists take two tied advancing places, or the winner takes one. Tiebreak bouts continue the `pool_round` numbering after the group schedule (each mini-bracket round is one further `pool_round`), so a fighter is still in at most one bout per `pool_round`. `final_rank` of tied fighters follows the mini-bracket: winner, then runner-up, then fighters grouped by the mini-bracket round they were eliminated in, ordered within a group by precedence (random for unseeded). Ties that do not affect an advancing place need no extra bouts and are ordered by precedence (random for unseeded) for `final_rank`. Tiebreak bouts are excluded from pool standings and never count as bracket losses. Finalizing pool results is rejected with `POOL_TIES_UNRESOLVED` while any tie remains.
 5. **Advance.** Finalizing pool results writes `final_rank` and `advanced`, sets cut fighters to `eliminated_in_qualifying`, and returns the 128 entrants: the 2 advancers from each pool plus the fighters who skipped. Pool results never change `wins` or `losses`.
 6. **Round 1 pairing.** The normal pairing strategies run on the 128 entrants with an extra rule: when a choice exists, do not pair two fighters from the same pool (the `pool-mates` check in `checkRematchNecessity`). Unavoidable or manual pool-mate pairings are warnings, never blocked.
 
@@ -1163,8 +1153,8 @@ A 128-fighter double elimination bracket has about 254 matches, so the data is s
 - Render the bracket as SVG or HTML/CSS at every size; canvas is not needed for about 254 matches
 - Pan and zoom with CSS transforms (debounced)
 - Small brackets (≤32): full view with detailed match cards
-- Medium brackets (33-64): focused view with collapsible completed rounds
-- Large brackets (65-128): compact view with minimap and viewport culling
+- Medium brackets (33-63 fighters): focused view with collapsible completed rounds
+- Large brackets (64+ fighters; the main bracket is at most 128): compact view with minimap and viewport culling
 - Mobile: list view with expandable match details
 
 ---

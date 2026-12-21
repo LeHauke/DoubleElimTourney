@@ -1,9 +1,9 @@
 # SCA Heavy Combat Tournament System
 ## Tournament Flow and Visual Diagrams
 
-**Version:** 3.3
-**Date:** 2026-12-19
-**Aligned with:** [REQUIREMENTS.md](REQUIREMENTS.md) v2.4 and [ARCHITECTURE.md](ARCHITECTURE.md) v2.4
+**Version:** 3.4
+**Date:** 2026-12-21
+**Aligned with:** [REQUIREMENTS.md](REQUIREMENTS.md) v2.5 and [ARCHITECTURE.md](ARCHITECTURE.md) v2.5
 
 This document is a visual companion to the requirements. If a diagram disagrees with REQUIREMENTS or ARCHITECTURE, those documents win.
 
@@ -11,9 +11,9 @@ Rules these diagrams rely on:
 
 - Fields of 8 to 128 tournament fighters are padded to a bracket of 16, 32, 64, or 128. Smaller fields are out of scope.
 - Fields of more than 128 (default maximum 256, up to 384) first fight qualifying round robin pools that cut the field to exactly 128 (Section 11). The 128 bracket then has no byes.
-- A bye is always a pass, credited to the tournament fighter as a win with no loss. Bye fighters are non-entrants and receive no wins or losses. Fought byes and bye-pairings occur only in round 1, and no round 1 match is bye against bye. Challenge-in can under-fill round 1; the empty positions resolve as structural passes in later rounds.
+- A bye is always a pass, credited to the tournament fighter as a win with no loss. Bye fighters are non-entrants, are reusable within the round, and receive no wins or losses. When a bye fighter is registered and used, every bye recipient is paired against one (a fought bye). Fought and unfought byes occur only in round 1, and no round 1 match is a bye for two fighters: a match between two tournament fighters is always a normal match. Challenge-in can under-fill round 1; the empty positions resolve as passes or voids in later rounds.
 - No bout or match ever ends in a tie: every match has a declared winner and loser. A double kill (both fighters land a killing blow) is re-run until one is declared winner and the other loser (FR-6.16).
-- Pairings are generated or built by hand as a **Draft**, then **finalized**. Results are recorded, then **finalized** again, which locks them and builds the next round.
+- Pairings are generated or built by hand as a **Draft**, then **finalized** (which makes the round In Progress and public). Results are recorded, then **finalized** again, which locks them, completes the round, and builds the next round as a Draft.
 - A fighter is eliminated on a second loss. A one-loss fighter can win the loser's bracket and reach the Grand Finals, which continue until one finalist has 2 losses: if the one-loss finalist wins the first Grand Finals match, a bracket-reset match is always played (FR-4.7).
 
 ---
@@ -24,17 +24,19 @@ Rules these diagrams rely on:
 stateDiagram-v2
     [*] --> Setup: Create tournament
     Setup --> Setup: Register fighters, set options
-    Setup --> Qualifying: More than 128 fighters, finalize pools
-    Qualifying --> Qualifying: Record decided pool bouts (Section 11)<br/>A double kill is re-run, never recorded
-    Qualifying --> Setup: Finalize pool results, then set bracket options
+    Setup --> Qualifying: More than 128 fighters, generate pools (Draft)
+    Qualifying --> Qualifying: Finalize pools, then record decided pool bouts (Section 11)<br/>A double kill is re-run, never recorded
+    Qualifying --> Setup: Finalize pool results, then generate round 1
     Setup --> InProgress: Finalize round 1
     InProgress --> InProgress: Play rounds (Section 2)
+    InProgress --> Setup: Un-finalize round 1 before any result (registration and options unlock)
     InProgress --> Completed: Finalize results of the last round
     Completed --> [*]
 
     note right of Setup
         Add, edit, remove fighters
-        Choose pairing method and bye shortage mode
+        Choose pairing method
+        Generate rounds as Draft; finalize commits pairings
         (the Grand Finals reset is mandatory)
     end note
 
@@ -48,36 +50,34 @@ stateDiagram-v2
 
 ## 2. Round Lifecycle
 
-Every round moves through four statuses (REQUIREMENTS FR-6.7 to FR-6.15).
+Every round moves through three statuses (REQUIREMENTS FR-6.7 to FR-6.15).
 
 ```mermaid
 stateDiagram-v2
     [*] --> Draft: Round generated
     Draft --> Draft: Adjust pairings by drag and drop
-    Draft --> Finalized: Finalize round
-    Finalized --> Draft: Un-finalize (only before any result)
-    Finalized --> InProgress: First result recorded
+    Draft --> InProgress: Finalize round (pairings frozen and public)
+    InProgress --> Draft: Un-finalize before any result (unfinished matches return to pending)
     InProgress --> InProgress: Record or correct results
-    InProgress --> Completed: Finalize results
+    InProgress --> Completed: Finalize results (all required results reported)
     Completed --> [*]
 
     note right of Draft
         Hidden from spectators
         No results accepted
-    end note
-
-    note right of Finalized
-        Pairings frozen, visible to spectators
-        Scoring phase begins
+        Un-finalize returns here while no result is recorded
     end note
 
     note right of InProgress
-        Results are provisional
+        Pairings visible to spectators
+        Results are provisional; first result
+        blocks Un-finalize
         Nothing applied to later rounds yet
     end note
 
     note right of Completed
         Results locked, cannot be reopened
+        Final results posted for public view
         Advancement and eliminations applied
         Next round generated as Draft
     end note
@@ -89,14 +89,14 @@ What happens in one round, from the administrator's point of view:
 flowchart TD
     Gen["Next round generated as Draft"] --> Adjust{"Adjust pairings?"}
     Adjust -->|Yes| Drag["Drag and drop swaps<br/>(same round, same bracket after round 1)"]
-    Drag --> Warn["Rematch and bye warnings shown,<br/>never blocking"]
+    Drag --> Warn["Rematch and bye warnings shown"]
     Warn --> Adjust
     Adjust -->|No| Fin["Finalize round"]
     Fin --> Check["Show every finding:<br/>empty slots, duplicate fighters,<br/>rematch and bye warnings"]
     Check --> Ack["Acknowledge each finding<br/>(if any; audit-logged)"]
-    Ack --> Frozen["Pairings frozen<br/>Spectators see the round"]
-    Frozen --> Result["Record decided results<br/>(round becomes In Progress)<br/>Double kill: re-run, do not record"]
-    Result --> More{"All matches have a result?"}
+    Ack --> Frozen["Pairings frozen<br/>Round becomes In Progress<br/>Spectators see the round"]
+    Frozen --> Result["Record decided results<br/>(double kill: re-run, do not record)"]
+    Result --> More{"All matches that need a result reported?"}
     More -->|No| Result
     More -->|Yes| Review["Review provisional results,<br/>correct if needed"]
     Review --> FinRes["Finalize results<br/>(confirm: cannot be undone)"]
@@ -132,8 +132,7 @@ flowchart TD
     B32 --> Gen
     B64 --> Gen
     B128 --> Gen
-    Gen --> Byes["Fought byes and bye-pairings placed in round 1<br/>(challenge-in may under-fill round 1)"]
-
+    Gen --> Byes["Fought or unfought byes placed in round 1<br/>(challenge-in may under-fill round 1)"]
     style B16 fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
     style B32 fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
     style B64 fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
@@ -197,7 +196,7 @@ Loser's round 1 pairs the first-round losers. After that, every pair of loser's 
 
 ### 3.4 Rounds as played
 
-A round holds every match that is ready once the previous round is finalized. In practice, loser's round `k` is played in round `k + 1`, the Grand Finals comes after the last loser's round, and a reset match (if needed) comes after that. Numbers are the most matches a round can hold; walkovers and voids (Section 3.6) reduce the number actually played.
+A round holds every match that is ready once the previous round is finalized. In practice, loser's round `k` is played in round `k + 1`, the Grand Finals comes after the last loser's round, and a reset match (if needed) comes after that. Numbers are the most matches a round can hold; passes and voids (Section 3.6) reduce the number actually played.
 
 **16 bracket (8 rounds)**
 
@@ -233,7 +232,7 @@ A round holds every match that is ready once the previous round is finalized. In
 
 If the one-loss finalist wins the first Grand Finals match, one more round (a single reset match) always follows; the final continues until one finalist has 2 losses (FR-4.7).
 
-These tables are the maximum for a full bracket. Challenge-in pairs every entrant (FR-2.3.1), so round 1 can be under-filled; the empty positions become structural passes in later rounds (Section 3.6). The bracket shape and the number of rounds do not change.
+These tables are the maximum for a full bracket. Challenge-in pairs every entrant (FR-2.3.1), so round 1 can be under-filled; the empty positions become passes or voids in later rounds (Section 3.6). The bracket shape and the number of rounds do not change.
 
 ### 3.5 What happens when a round's results are finalized
 
@@ -242,15 +241,13 @@ flowchart TD
     Start["Results finalized"] --> Each["For each match in the round"]
     Each --> Type{"Match type?"}
 
-    Type -->|"Bye fight or unfought bye"| ByeAdv["Tournament fighter advances<br/>Win credited, no loss recorded"]
-    Type -->|"Bye pairing"| PairAdv["Both fighters advance<br/>Both credited with a win"]
-    Type -->|"Walkover or void"| Pass["Walkover: one fighter advances<br/>Void: nobody advances<br/>No win or loss recorded"]
+    Type -->|"Fought or unfought bye"| ByeAdv["Tournament fighter advances<br/>Win credited, no loss recorded"]
+    Type -->|"Pass or void"| Pass["Pass: one fighter advances,<br/>win credited, no loss<br/>Void: nobody advances, nothing credited"]
     Type -->|"Winner's bracket"| WB["Winner advances in winner's bracket<br/>Winner credited with a win<br/>Loser gets first loss<br/>and drops to the loser's bracket"]
     Type -->|"Loser's bracket"| LB["Winner advances in loser's bracket<br/>Winner credited with a win<br/>Loser gets second loss<br/>and is eliminated"]
     Type -->|"Grand Finals"| GF["See Section 8"]
 
-    ByeAdv --> Next["Slots in later matches filled<br/>using winnerTo, winnerTo2, loserTo"]
-    PairAdv --> Next
+    ByeAdv --> Next["Slots in later matches filled<br/>using winnerTo, loserTo"]
     Pass --> Next
     WB --> Next
     LB --> Next
@@ -262,21 +259,21 @@ flowchart TD
     style GF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
 ```
 
-### 3.6 Structural passes (walkovers and voids)
+### 3.6 Passes and voids
 
 A bye in winner's round 1 produces no loser, so some loser's bracket slots can never be filled. Challenge-in can also under-fill winner's round 1, so some winners' bracket slots can never be filled. A match with fewer than two possible participants is settled automatically when its round is generated (REQUIREMENTS FR-4.8, ARCHITECTURE 7.5):
 
 | Feeders that will supply a fighter | Result | Effect |
 |---|---|---|
 | Two | Regular match | Played |
-| One | **Walkover** | The one fighter advances. No bout, no win or loss recorded |
-| None | **Void** | Nobody is placed. Nothing is played |
+| One | **Pass** | The one fighter advances, credited with a win and no loss (same as a bye) |
+| None | **Void** | Nobody is placed. Nothing is played and nothing is credited |
 
-A match is settled only once every feeder is settled, so a walkover or void can cascade into the next round. Walkovers and voids are shown to the administrator and spectators as passes, are not counted in the matches played, and are not rematch history.
+A match is settled only once every feeder is settled, so a pass or void can cascade into the next round. Passes and voids are shown to the administrator and spectators as passes (or voids), are not counted in the matches played, and are not rematch history.
 
-In a full winners' bracket after round 1 every match has two participants, so passes occur in the winners' bracket only when challenge-in under-fills round 1. They occur in the loser's bracket whenever a bye or an earlier pass leaves a slot empty.
+Round-1 byes are never resolved as passes or voids: a fought bye is completed when its actual outcome is recorded, an unfought bye when results are finalized; both credit the tournament fighter a win and no loss. In a full winners' bracket after round 1 every match has two participants, so passes occur in the winners' bracket only when challenge-in under-fills round 1. They occur in the loser's bracket whenever a bye or an earlier pass leaves a slot empty.
 
-Example, 16 bracket with 13 fighters (3 byes): the three bye matches in winner's round 1 produce no loser. Of the four loser's round 1 matches, those fed by a bye match have fewer than two losers coming, so they become walkovers or voids. See Section 5.5 for a challenge-in example in the winners' bracket.
+Example, 16 bracket with 13 fighters (3 byes): the three bye matches in winner's round 1 produce no loser. Of the four loser's round 1 matches, those fed by a bye match have fewer than two losers coming, so they become passes or voids. See Section 5.4 for a challenge-in example in the winners' bracket.
 
 ---
 
@@ -318,7 +315,7 @@ flowchart TD
 | Challenge-in | Only an odd leftover, after random pairing | The MOL closes the challenge phase; the selection pool is recorded in DEVELOPMENT_PLAN Section 7 |
 | Manual | Whoever the administrator places in a bye slot | Finalize shows any empty-slot or duplicate-fighter finding, along with warnings; the administrator must acknowledge every finding before pairings freeze (explicit override, audit-logged) |
 
-Because challenge-in pairs everyone, a 16/32/64/128 bracket can be under-filled in round 1; the empty positions become structural passes in later rounds (Section 3.6).
+Because challenge-in pairs everyone, a 16/32/64/128 bracket can be under-filled in round 1; the empty positions become passes or voids in later rounds (Section 3.6).
 
 ---
 
@@ -327,46 +324,43 @@ Because challenge-in pairs everyone, a 16/32/64/128 bracket can be under-filled 
 ### 5.1 How byes work
 
 - A bye is always a pass. The tournament fighter advances with no loss and is credited with a win, whether the bye is fought or unfought.
-- **Fought bye:** the fighter fights a designated bye fighter in round 1, so they get no extra recovery time. The tournament fighter still gets the win; the actual outcome of the decided bout is recorded for reference only. A double kill is re-run like any other bout (FR-6.16). Bye fighters get no wins or losses.
-- **Unfought bye:** a plain pass with no bout; the tournament fighter gets the win.
-- **Bye pairing:** used when bye fighters run out. Two bye recipients fight each other and both advance, each credited with a win and no loss. This uses two bye slots, so each bye-pairing match covers two recipients. The two advancers are placed in different round-2 matches; see Section 5.4 for the wiring.
-- Bye fighters never advance and receive no wins or losses.
+- **Fought bye:** the fighter fights a designated bye fighter in round 1, so they get no extra recovery time. The tournament fighter still gets the win; the actual outcome of the decided bout is recorded for reference only. A double kill is re-run like any other bout (FR-6.16).
+- **Unfought bye:** a plain pass with no bout; the tournament fighter gets the win. Used when no bye fighter is registered or the administrator elects not to use one.
+- **Bye fighters are reusable:** the same non-entrant bye fighter may fight in several bye bouts in the same round, and is never counted in scoring. Bye fighters never advance and receive no wins or losses.
+- A match between two tournament fighters is always a regular match (winner advances, loser takes a first loss and drops to the loser's bracket). Two bye recipients are never paired to give both a bye.
 - Because the minimum field is 8, byes never outnumber round 1 matches, so no match is bye against bye.
-- Challenge-in pairs every entrant, so the bracket can be under-filled in round 1; those empty positions become structural passes in later rounds (Section 3.6).
+- Challenge-in pairs every entrant, so the bracket can be under-filled in round 1; those empty positions become passes or voids in later rounds (Section 3.6).
 
-### 5.2 Shortage of bye fighters
+### 5.2 Bye shortage
 
 ```mermaid
 flowchart TD
     Start["Round 1 being built"] --> Need["Byes needed =<br/>bracket size minus tournament fighters"]
     Need --> Any{"Byes needed above 0?"}
     Any -->|No| Reg["Regular matches only"]
-    Any -->|Yes| Enough{"Bye fighters at least<br/>byes needed?"}
-    Enough -->|Yes| Fought["Every bye is a fought bye"]
-    Enough -->|No| Short["Shortage =<br/>byes needed minus bye fighters"]
-    Short --> Warn["Warning: byes needed, bye fighters<br/>available, and what will result"]
+    Any -->|Yes| Avail{"A bye fighter registered<br/>and used?"}
+    Avail -->|Yes| Fought["Every bye is a fought bye<br/>(the same bye fighter may fight several)"]
+    Avail -->|No| Warn["Warning: byes needed and<br/>no bye fighter available"]
     Warn --> Choice{"Administrator chooses"}
-    Choice -->|"Register more bye fighters"| Need
-    Choice -->|"Bye pairing (default)"| BP["Shortage divided by 2, rounded down:<br/>bye-pairing matches<br/>One left over: unfought bye"]
-    Choice -->|"Unfought byes"| UF["Every shortage recipient<br/>gets an unfought bye"]
+    Choice -->|"Register a bye fighter"| Need
+    Choice -->|"Proceed with unfought byes (default)"| UF["Every bye recipient<br/>gets an unfought bye"]
     Choice -->|Cancel| Cancel["Back to setup"]
 
     Fought --> Rest["Remaining fighters play regular matches"]
-    BP --> Rest
     UF --> Rest
     Reg --> Done["Round 1 Draft complete"]
     Rest --> Done
 
-    style Short fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
-    style BP fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
+    style Warn fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
+    style UF fill:#F57C00,stroke:#E65100,stroke-width:2px,color:#fff
     style Done fill:#2E7D32,stroke:#1B5E20,stroke-width:2px,color:#fff
 ```
 
-Challenge-in does not use this flow: it pairs every entrant (randomly for leftovers) and gives a bye only when the count is odd (Section 4). If the bracket is under-filled, the empty positions are resolved as structural passes, not as bye-fighter shortages (Section 3.6).
+Challenge-in does not use this flow: it pairs every entrant (randomly for leftovers) and gives a bye only when the count is odd (Section 4). If the bracket is under-filled, the empty positions are resolved as passes or voids, not as bye-fighter shortages (Section 3.6).
 
 ### 5.3 Worked examples
 
-All of these use a bracket padded to the next power of two with standard pairing. Round 1 has `bracket size ÷ 2` matches. The challenge-in under-fill example is in Section 5.5.
+All of these use a bracket padded to the next power of two with standard pairing. Round 1 has `bracket size ÷ 2` matches. The challenge-in under-fill example is in Section 5.4.
 
 **13 fighters, 3 bye fighters (16 bracket, 3 byes)**
 
@@ -376,14 +370,17 @@ All of these use a bracket padded to the next power of two with standard pairing
 | 5 regular matches | 10 | 5 |
 | Total | 13 | 8 |
 
-**13 fighters, 1 bye fighter (16 bracket, 3 byes, shortage of 2; wiring in Section 5.4)**
+**13 fighters, 1 bye fighter (16 bracket, 3 byes)**
 
-| Round 1 matches (7 played, filling 8 round 2 slots) | Fighters | Advancing |
+The single bye fighter is reused for all three byes, so no shortage warning appears.
+
+| Round 1 matches (8) | Fighters | Advancing |
 |---|---|---|
-| 1 fought bye | 1 | 1 |
-| 1 bye-pairing match | 2 | 2 (both) |
+| 3 fought byes (same bye fighter) | 3 | 3 |
 | 5 regular matches | 10 | 5 |
 | Total | 13 | 8 |
+
+**13 fighters, no bye fighters (16 bracket, 3 byes)**: the shortage warning appears, then 3 unfought byes (each with one empty slot) plus 5 regular matches, 8 advance.
 
 **15 fighters, no bye fighters (16 bracket, 1 bye)**: 1 unfought bye plus 7 regular matches, 8 advance.
 
@@ -393,28 +390,7 @@ All of these use a bracket padded to the next power of two with standard pairing
 
 **83 fighters (128 bracket, 45 byes)**: 45 byes plus 19 regular matches (38 fighters), 64 advance.
 
-### 5.4 Bye-pairing wiring (13 fighters, 1 bye fighter)
-
-The three bye recipients are A, B, and C. A fights the bye fighter (a fought bye). B and C are paired with each other (a bye-pairing); both advance. The other 10 fighters play five regular matches. Seven matches are played and fill all eight round-2 slots.
-
-A bye-pairing collapses two round-1 positions into one match, so its two advancers must go to **different** round-2 matches; otherwise they would meet each other again in round 2. The engine pairs recipients whose normal round-1 positions feed different round-2 matches. In this example the bye-pairing occupies position 1 and collapses position 3:
-
-| Round 1 position | Match | Feeds |
-|---|---|---|
-| 1 | **Bye-pairing: B vs C** (both advance) | B -> R2 match 1 slot 1; C -> R2 match 2 slot 1 |
-| 2 | Regular | R2 match 1 slot 2 |
-| 3 | *(omitted, collapsed into position 1)* | — |
-| 4 | Regular | R2 match 2 slot 2 |
-| 5 | **Fought bye: A vs bye fighter** (A advances) | R2 match 3 slot 1 |
-| 6 | Regular | R2 match 3 slot 2 |
-| 7 | Regular | R2 match 4 slot 1 |
-| 8 | Regular | R2 match 4 slot 2 |
-
-The eight round-2 slots are B, winner of position 2, C, winner of position 4, A, winner of position 6, winner of position 7, and winner of position 8. No slot is filled twice and neither bye-pairing advancer meets the other in round 2. The omitted position 3 leaves a gap in `matches.position`; the UI and queries order by position and do not assume positions are contiguous.
-
-This is the one case where round 1 is not a simple one-match-per-position layout. The full graph is still built up front; the bye-pairing match simply carries a second advancement pointer (`winnerTo2`). The Grand Finals reset match is the other exception: it is inserted after GF1 when the one-loss finalist wins.
-
-### 5.5 Challenge-in under-filled winners' bracket (10 fighters)
+### 5.4 Challenge-in under-filled winners' bracket (10 fighters)
 
 Challenge-in pairs every entrant (FR-2.3.1). With 10 fighters, five round-1 matches are played and no round-1 bye is needed (a bye is used only for an odd leftover). The 16 bracket has eight round-1 positions, so positions 6 to 8 are empty.
 
@@ -429,9 +405,9 @@ Challenge-in pairs every entrant (FR-2.3.1). With 10 fighters, five round-1 matc
 | 7 | *(empty)* | R2 match 4 slot 1 |
 | 8 | *(empty)* | R2 match 4 slot 2 |
 
-Round 2 therefore contains two real matches (positions 1 v 2 and 3 v 4), one walkover (position 5, because position 6 is empty), and one void (positions 7 and 8 are both empty). The walkover winner and the two real-match winners advance to round 3; the void produces nothing. Round 3 then has one real match and one walkover (the round-2 walkover winner against the void), and round 4 is played between the two remaining winners. The five round-1 losers enter the loser's bracket, where the same pass rules apply (Section 3.6).
+Round 2 therefore contains two real matches (positions 1 v 2 and 3 v 4), one pass (position 5, because position 6 is empty), and one void (positions 7 and 8 are both empty). The pass winner and the two real-match winners advance to round 3; the void produces nothing. Round 3 then has one real match and one pass (the round-2 pass winner against the void), and round 4 is played between the two remaining winners. The five round-1 losers enter the loser's bracket, where the same pass rules apply (Section 3.6).
 
-The exact positions occupied by the five matches depend on how the pairings are placed; the example assumes they fill positions 1 to 5. Whatever the placement, three positions are empty and the round-2 matches they feed resolve as passes.
+The exact positions occupied by the five matches depend on how the pairings are placed; the example assumes they fill positions 1 to 5. Whatever the placement, three positions are empty and the round-2 matches they feed resolve as passes or voids.
 
 ---
 
@@ -450,13 +426,13 @@ flowchart TD
     Best --> Flag["Flag each remaining rematch<br/>to the administrator"]
     Use --> Draft["Round Draft"]
     Flag --> Draft
-    Draft --> Manual["Administrator may still swap fighters<br/>within the same round and bracket"]
+    Draft --> Manual["Administrator may still swap fighters<br/>within the same round and bracket<br/>(any rematch is flagged)"]
 
     style Zero fill:#FFA726,stroke:#EF6C00,stroke-width:2px,color:#000
     style Flag fill:#C62828,stroke:#8E0000,stroke-width:2px,color:#fff
 ```
 
-Rematches are flagged, never blocked.
+Rematches are avoided whenever an alternative pairing or assignment exists. A rematch is permitted only when no alternative exists — typically only in the final rounds — and is then flagged to the administrator.
 
 ---
 
@@ -469,11 +445,11 @@ The administrator is the Minister of the Lists (MOL), who runs the tournament an
 ```mermaid
 flowchart TD
     Start["Open admin UI, enter PIN"] --> Setup["Create tournament"]
-    Setup --> Register["Register tournament fighters and bye fighters<br/>(name, precedence, Chivalry status)"]
+    Setup --> Register["Register tournament fighters and bye fighters<br/>(name, precedence, Chivalry status — display only)"]
     Register --> Over{"More than 128 tournament fighters?"}
     Over -->|Yes| Pools["Qualifying pools (Section 11)"]
     Over -->|No| Options
-    Pools --> Options["Choose pairing method and<br/>bye shortage mode"]
+    Pools --> Options["Choose pairing method"]
     Options --> Round1["Round 1 Draft generated or built by hand"]
     Round1 --> Loop["Round loop (Section 2)"]
     Loop --> Edit["Adjust pairings by drag and drop"]
@@ -519,13 +495,13 @@ flowchart TD
     View --> Choose{"What to view?"}
     Choose -->|"Winner's bracket"| W["Winner's bracket"]
     Choose -->|"Loser's bracket"| L["Loser's bracket"]
-    Choose -->|"Current matches"| C["Matches in the finalized round"]
+    Choose -->|"Current matches"| C["Matches in the current In Progress round"]
     Choose -->|Fighters| F["Fighter list and status"]
     W --> Live["Live updates"]
     L --> Live
     C --> Live
     F --> Live
-    Live --> Seen["A round appears only once it is finalized,<br/>and results appear as they are recorded"]
+    Live --> Seen["A round appears only once it is finalized (In Progress),<br/>and results appear as they are recorded"]
     Seen --> View
 
     style View fill:#1976D2,stroke:#0D47A1,stroke-width:2px,color:#fff
@@ -604,7 +580,7 @@ Every result is committed before it is acknowledged, so a server restart loses n
 | 64 | about 12.5 hours | about 3 hours |
 | 128 | about 25 hours | about 6.5 hours |
 
-These are planning figures only. Ring assignment and scheduling are out of scope (REQUIREMENTS Section 7). Match counts include byes that are fought; unfought byes and bye-pairing matches reduce the total slightly. Challenge-in can leave round 1 under-filled, and the empty positions become passes in later rounds, so the played match count can be lower still.
+These are planning figures only. Ring assignment and scheduling are out of scope (REQUIREMENTS Section 7). Match counts are the maximum for a full bracket; unfought byes reduce the total slightly. Challenge-in can leave round 1 under-filled, and the empty positions become passes or voids in later rounds, so the played match count can be lower still.
 
 Performance targets and display modes by size are in REQUIREMENTS NFR-1.x and FR-9.3.
 
@@ -676,11 +652,12 @@ flowchart TD
 There are no ties in the double-elimination bracket itself: every bracket match has a winner and a loser. Ties can arise only before the bracket, in qualifying pool standings, where fighters can finish with equal win counts.
 
 1. Rank by number of wins.
-2. If exactly two fighters are tied, their head-to-head result decides.
-3. Any tie among three or more fighters, or any tie that spans the last advancing place (including four or more tied fighters in pools of 4 to 6), is settled by sudden-death bouts in a **finite single-elimination mini-bracket**:
+2. If exactly two fighters are tied, their head-to-head result decides. This takes precedence even when the two-way tie spans the last advancing place; if the two fighters split or did not meet, the tie is unresolved and goes to step 3.
+3. Any tie among three or more fighters, or any two-way tie that head-to-head does not break, is settled by sudden-death bouts in a **finite single-elimination mini-bracket**:
    - All fighters in the tied group enter. Order them by precedence (random for unseeded fighters), giving byes to the highest precedence as needed.
    - The mini-bracket finishes in at most `k − 1` bouts for `k` tied fighters. When two advancing places are at stake, the finalists take them; when one place is at stake, the winner takes it.
-   - The system creates the bouts (`bout_type = 'tiebreak'`) and the administrator records the results. Tiebreak bouts are excluded from pool standings and never count toward the two-loss rule.
+   - The system creates the bouts (`bout_type = 'tiebreak'`) and the administrator records the results. Tiebreak bouts continue the `pool_round` numbering after the group schedule (each mini-bracket round is one further `pool_round`), are excluded from pool standings, and never count toward the two-loss rule.
+   - `final_rank` of the tied fighters follows the mini-bracket: winner, then runner-up, then fighters grouped by the mini-bracket round in which they were eliminated, ordered within a group by precedence (random for unseeded).
 4. Ties that do not affect an advancing place need no extra bouts; order them by precedence (random for unseeded fighters) for `final_rank`.
 5. Pool results never count as losses toward the two-loss rule.
 6. No pool bout or tiebreak bout ends in a tie: a double kill is re-run until a winner and loser are declared (FR-6.16). The standings ties above are ties on win counts between fighters, not tied bouts.
